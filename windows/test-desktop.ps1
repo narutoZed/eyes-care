@@ -3,7 +3,7 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Use a disposable Windows runner for
 Add-Type -AssemblyName System.Windows.Forms
 $stage = Join-Path $env:RUNNER_TEMP 'Wangyuan preview with spaces'
 New-Item -ItemType Directory -Force $stage | Out-Null
-$app = 'portable/Wangyuan/resources/app'
+$app = $PSScriptRoot + '/..'
 Copy-Item "$app/windows/native/Wangyuan.scr" $stage
 Copy-Item "$app/src/桌面/lake.*" $stage
 $form = New-Object Windows.Forms.Form
@@ -71,7 +71,11 @@ public sealed class TestShell : IDisposable {
         worker=Create("WorkerW",modern?shell:IntPtr.Zero,0);icons=Create("SHELLDLL_DefView",shell,0);
         // On a classic desktop the background WorkerW immediately follows the
         // shell window in z-order. Other runner processes may have their own WorkerWs.
-        SetWindowPos(worker,modern?new IntPtr(1):shell,0,0,0,0,0x13);
+        SetWindowPos(worker,modern?new IntPtr(1):shell,0,0,480,270,0x10);
+        // A normal opaque test window would cover the entire backplane. Leave
+        // room for the compositor to present the video, as a real transparent icon layer does.
+        if(modern)SetWindowPos(icons,IntPtr.Zero,0,0,32,32,0x14);
+        else SetWindowPos(shell,IntPtr.Zero,540,12,96,64,0x14);
     }
     public bool ContainsWallpaper(int pid) {
         // Children must be below the icon layer, not independent top-level windows.
@@ -107,11 +111,20 @@ function Test-Wallpaper($fixture) {
             Start-Sleep -Milliseconds 100
         }
         if (!(Test-Path $report) -or (Get-Content -Raw $report).Trim() -ne 'playing') {
-            throw "Desktop host failed: $(Get-Content -ErrorAction SilentlyContinue $report)"
+            $diagnosis = if ($fixture) { $fixture.Diagnose($wall.Id) } else { "Explorer" }
+            throw "Desktop host failed: $(Get-Content -ErrorAction SilentlyContinue $report) $diagnosis"
         }
         if ($fixture -and !$fixture.ContainsWallpaper($wall.Id)) { throw ('The movie did not attach below the icons: '+$fixture.Diagnose($wall.Id)) }
     } finally {
         if (!$wall.HasExited) { $wall.Kill(); $wall.WaitForExit(5000) | Out-Null }
+    }
+}
+if ([TestShell]::FindWindow("Progman",$null) -eq [IntPtr]::Zero) {
+    # A hosted session can provide Explorer without starting its shell at logon.
+    Start-Process (Join-Path $env:SystemRoot 'explorer.exe')
+    $shellDeadline = (Get-Date).AddSeconds(9)
+    while ([TestShell]::FindWindow("Progman",$null) -eq [IntPtr]::Zero -and (Get-Date) -lt $shellDeadline) {
+        Start-Sleep -Milliseconds 250
     }
 }
 if ([TestShell]::FindWindow("Progman",$null) -ne [IntPtr]::Zero) {
