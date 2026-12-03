@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>雪落山居 · 望远</title>
+<style>html,body,canvas{display:block;margin:0;width:100%;height:100%;overflow:hidden;background:#9eafc2}</style></head>
+<body><canvas role="img" aria-label="蓝灰色的雪岭下，一间木屋亮着暖灯。雪花绕过冷杉轻轻飘落，炊烟从石烟囱升起。"></canvas>
+<script src="风景查看.js"></script><script src="scenery.js"></script><script src="nature.js"></script><script src="实景/three.js"></script><script src="实景引擎.js"></script><script src="实景山地.js"></script><script>
+'use strict';
+function fir(c,x,y,h,deep,seed) {
+  if(deep>0) glow(c,x+h*.10,y+1,h*.35,h*.065,'rgba(78,108,142,.42)','rgba(117,141,161,0)');
+  evergreen(c,x,y,h,seed,{snow:.86,haze:[.51,.24,.07][deep]});
+}
+function cabin(c) {
+  fillPath(c,new Path2D('M696 424 L697 367 752 328 804 368 806 426Z'),wash(c,693,356,804,425,[[0,'#966d5d'],[1,'#715d5a']]));
+  fillPath(c,new Path2D('M806 426 L804 366 907 345 905 402Z'),wash(c,837,363,876,420,[[0,'#665758'],[1,'#80675f']]));
+  for(const [path,bounds,side] of [
+    ['M696 424 L697 367 752 328 804 368 806 426Z',[695,326,114,102],1],
+    ['M806 426 L804 366 907 345 905 402Z',[802,344,108,84],.78]
+  ]) {
+    Nature.material(c,new Path2D(path),bounds,(x,y)=>{
+      const yy=y+(side===1?0:(x-805)*.215);
+      const bark=Nature.field(x*.071,yy*.80),knot=Nature.noise(x*.026,yy*.30);
+      const course=((yy%6.2)+6.2)%6.2/6.2;
+      const light=(.76+.26*Math.sin(course*Math.PI)+bark*.35)*side;
+      return [134*light+knot*10,100*light,83*light];
+    });
+  }
+  for(let i=0;i<9;i++) {
+    const y=372+i*6.2;
+    strokePath(c,new Path2D('M697 '+y+' L805 '+(y+.5)+' L905 '+(y-22)),'rgba(63,53,60,.24)',1);
+  }
+  fillPath(c,new Path2D('M679 369 L742 316 839 297 919 348 808 377 751 336 695 379Z'),'#776972');
+  fillPath(c,new Path2D('M748 320 L842 296 Q847 294 853 300 L923 344 Q925 349 917 351 L808 373Z'),wash(c,774,306,855,369,[[0,'#f2e8da'],[.60,'#d3d7de'],[1,'#b6c4d1']]));
+  fillPath(c,new Path2D('M677 368 L738 318 Q744 312 751 317 L814 366 810 373 747 326 686 375 Q679 377 677 372Z'),'#ede6dd');
+  fillPath(c,new Path2D('M858 324 L856 298 875 294 876 320Z'),'#837a7c');
+  fillPath(c,new Path2D('M857 298 L856 292 876 289 880 294 877 298Z'),'#dedfe1');
+  const roof=new Path2D('M748 320 L842 296 Q847 294 853 300 L923 344 Q925 349 917 351 L808 373Z');
+  Nature.material(c,roof,[745,291,182,86],(x,y,u,v)=>{
+    const drift=Nature.field(x*.085-y*.10,y*.19),grain=Nature.noise(x*.84,y*.96);
+    const l=(drift-.5)*23+(grain-.5)*9;
+    return [237-v*38+l,232-v*23+l,224-v*8+l];
+  });
+  fillPath(c,new Path2D('M805 373 L919 346 917 354 806 381Z'),'rgba(47,48,53,.32)');
+  for(let k=0;k<6;k++)strokePath(c,new Path2D('M858 '+(298+k*4)+'l17 -3'),'rgba(40,48,56,.55)',.75);
+  for(const [x,y,w,h] of [[714,377,22,20],[766,376,19,21],[846,371,20,20],[883,362,12,16]]) {
+    c.fillStyle='#574e51';c.fillRect(x-2,y-2,w+4,h+4);
+    c.fillStyle=wash(c,x,y,x+w,y+h,[[0,'#ffe1a0'],[.64,'#efb679'],[1,'#d18d66']]);c.fillRect(x,y,w,h);
+    c.fillStyle='#836850';c.fillRect(x+w*.49,y,1.5,h);c.fillRect(x,y+h*.48,w,1.3);
+    glow(c,x+w/2,y+h/2,w*1.15,h*.95,'rgba(250,183,104,.20)','rgba(250,183,104,0)');
+  }
+  fillPath(c,new Path2D('M743 421 V386 Q751 382 758 386 V423Z'),'#514e50');
+  fillPath(c,new Path2D('M683 425 Q712 419 733 420 Q764 422 788 417 Q811 418 827 424 Q793 434 684 431Z'),'#dbe1e2');
+}
+function prepare(c) {
+  const r=seededRandom(38041);
+  Nature.sky(c,410,{top:[102,126,157],edge:[225,210,205],sun:[.25,.58,.60],cloud:[211,212,213],seed:12,amount:.82});
+  Nature.terrain(c,{horizon:333,bottom:367,seed:25,relief:1.13,snow:true,fog:[174,186,201],haze:.61});
+  const farBank=new Path2D();farBank.moveTo(-15,334);
+  for(let x=-15;x<=1215;x+=6) farBank.lineTo(x,334+Math.sin(x/133)*16);
+  farBank.lineTo(1215,438);farBank.lineTo(-15,438);farBank.closePath();
+  fillPath(c,farBank,'#bac9d1');
+  for(let i=0;i<140;i++){const x=r()*1230-15,y=334+Math.sin(x/133)*16+r()*6;fir(c,x,y,16+r()*25,0,i+15);}
+  const drift=new Path2D('M-10 325 Q179 315 348 351 T685 338 Q848 310 1012 327 Q1131 338 1210 308 V675H-10Z');
+  Nature.material(c,drift,[0,300,1200,375],(x,y,u,v)=>{
+    const p=.23+v,wx=(u-.5)*9/p,wz=4/p;
+    const n=Nature.field(wx+2,wz*1.8),grain=Nature.noise(x*.78,y*.62);
+    const fold=Math.sin(wz*3.4+3.1*Nature.field(wx*.73,wz))*Math.min(.95,v+.25);
+    const l=(n-.5)*36+fold*5+(grain-.5)*9;
+    return [225-v*40+l,227-v*27+l,224-v*13+l*.76];
+  });
+  fillPath(c,new Path2D('M-5 402 C166 364 274 399 420 401 Q551 403 650 374 Q516 420 402 416 Q169 398 -5 426Z'),'rgba(125,151,173,.36)');
+  for(let i=0;i<29;i++) {
+    const x=i<14?r()*326:917+r()*300,y=395+Math.sin(x/77)*8+r()*23;fir(c,x,y,36+r()*68,1,i+314);
+  }
+  // Soft relief and wind-combed crust, kept behind the trees and the cabin.
+  glow(c,796,429,137,19,'rgba(86,112,151,.48)','rgba(123,145,171,0)');
+  cabin(c);
+  const lane=new Path2D('M749 420 C704 448 612 448 567 482 C523 517 576 540 632 561 C720 598 731 631 685 675 H604 C670 632 648 604 593 580 C493 538 472 511 535 474 C587 441 703 439 749 420Z');
+  Nature.material(c,lane,[465,420,291,255],(x,y,u,v)=>{
+    const powder=Nature.field(x*.13,y*.23), grain=Nature.noise(x*.9,y*.88),l=(powder-.5)*26+(grain-.5)*8;
+    return [157+v*5+l,178+v*4+l,197+l,38+powder*90];
+  });
+  for(const [x,y,h] of [[-12,515,219],[54,492,185],[98,472,125],[263,395,63],[991,405,99],[1087,447,176],[1176,465,203],[1220,502,257]]) fir(c,x,y,h,2,x+8);
+  for(let i=0;i<200;i++){
+    const x=r()*1200,y=455+r()*227,len=2+r()*18;
+    strokePath(c,new Path2D('M'+x+' '+y+'q'+len*.6+' -1 '+len+' -.6'),'rgba(235,239,237,.49)',.8);
+  }
+  for(let i=0;i<50;i++) {
+    const x=942+r()*279,y=576+r()*109,h=9+r()*39;
+    strokePath(c,new Path2D('M'+x+' '+y+'q-1 -12 '+(-h*.19)+' '+(-h)),'#849299',1.1);
+    c.fillStyle='#8e8582';c.beginPath();c.ellipse(x-h*.19,y-h,1.7,3.7,-.25,0,Math.PI*2);c.fill();
+  }
+  const flakes=Array.from({length:131},()=>({x:r()*1235,y:r()*715,depth:.23+r()*.85,p:r()*Math.PI*2}));
+  return {flakes};
+}
+function animate(c,t,{flakes}) {
+  for(let i=0;i<12;i++){
+    const p=(t*.105+i/12)%1, x=868+71*p+7*Math.sin(p*7+t*.64)*p,y=292-91*p;
+    glow(c,x,y,6+17*p,5+11*p,'rgba(242,234,219,'+(.25*(1-p))+')','rgba(242,234,219,0)');
+  }
+  for(const f of flakes){
+    const y=(f.y+t*(18+f.depth*40))%711-16;
+    const x=(f.x+t*(4+f.depth*5)+Math.sin(t*.68+f.p)*12+16)%1235-16;
+    c.fillStyle='rgba(250,248,240,'+(.32+.5*f.depth)+')';c.beginPath();c.ellipse(x,y,.40+f.depth*1.45,.55+f.depth*1.65,.32,0,Math.PI*2);c.fill();
+  }
+}
+window.sceneReady = World.run('snow', () => landscape(prepare, animate));
+</script></body></html>

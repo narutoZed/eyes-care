@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>雨中竹林 · 望远</title>
+<style>*{box-sizing:border-box}html,body,canvas{display:block;margin:0;width:100%;height:100%;overflow:hidden;background:#536f63}</style></head>
+<body><canvas role="img" aria-label="细雨穿过青竹，垂叶随风轻摆；溪水绕过青苔石，在林间泛起涟漪。"></canvas>
+<script src="风景查看.js"></script><script src="scenery.js"></script><script src="nature.js"></script><script src="实景/three.js"></script><script src="实景引擎.js"></script><script src="实景自然.js"></script><script>
+'use strict';
+const bambooColors = [
+  ['#95ac99','#abbaa0','#8fa997','#a2b49a'],
+  ['#657f6d','#8a9e79','#678b74','#75947a'],
+  ['#385e55','#638469','#476e59','#537759'],
+  ['#23493f','#567b57','#2d5b49','#436c4f']
+];
+
+function blade(c, x, y, angle, length, broad, ink, vein) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(angle);
+  const leaf = new Path2D();
+  leaf.moveTo(0, 0);
+  leaf.bezierCurveTo(length*.24, -broad*.92, length*.66, -broad*.68, length, length*.15);
+  leaf.bezierCurveTo(length*.64, length*.055, length*.38, broad*.48, 0, 0);
+  const skin=wash(c,0,-broad*.8,0,broad*.95,[[0,ink],[.43,ink],[.52,'#708d65'],[1,ink]]);
+  fillPath(c,leaf,length>23?skin:ink);
+  if (length > 21) {
+    const rib = new Path2D();
+    rib.moveTo(1,0);
+    rib.quadraticCurveTo(length*.54, -broad*.30, length*.91, length*.116);
+    strokePath(c, rib, vein, .65);
+  }
+  c.restore();
+}
+
+function spray(c, x, y, angle, length, depth, seed) {
+  const rand = seededRandom(seed), colors = bambooColors[depth];
+  c.save();
+  c.translate(x, y);
+  c.rotate(angle);
+  const stem = new Path2D();
+  stem.moveTo(0,0);
+  stem.quadraticCurveTo(length*.55, -length*.23, length, -length*.06);
+  strokePath(c, stem, colors[0], Math.max(1, length*.016));
+  for (let j=1; j<=6; j++) {
+    const t=j/7, sx=t*length, sy=length*(-.46*t+.40*t*t);
+    const side=j%2===0 ? 1 : -1;
+    const endX=sx+length*(.11+rand()*.09);
+    const endY=sy+side*length*(.09+rand()*.08);
+    const branch = new Path2D();
+    branch.moveTo(sx,sy);
+    branch.quadraticCurveTo((sx+endX)/2,sy,endX,endY);
+    strokePath(c,branch,colors[0],Math.max(.7,length*.007));
+    for (let k=0;k<3;k++) {
+      const leafLength=length*(.18+rand()*.17)*(1-.20*t);
+      blade(c, endX-k*2.2, endY+k*.5, side*(.16+k*.38)+rand()*.39,
+            leafLength, leafLength*(.13+rand()*.04), colors[2+k%2], 'rgba(208,216,168,.29)');
+    }
+  }
+  blade(c,length,-length*.06,.22,length*.26,length*.034,colors[2],'rgba(208,216,168,.27)');
+  c.restore();
+}
+
+function culm(c, x, bottom, top, tilt, w, depth, seed) {
+  const rand=seededRandom(seed), colors=bambooColors[depth], h=bottom-top;
+  const spine=t=>x+tilt*t+Math.sin(t*Math.PI)*w*1.4;
+  const radius=t=>w*(1-.60*t);
+  const segments=Math.max(4,Math.round(h/(54+w*2.2)));
+  for (let i=0;i<segments;i++) {
+    const a=i/segments, b=(i+1)/segments;
+    const ax=spine(a), bx=spine(b), ay=bottom-h*a, by=bottom-h*b;
+    const aw=radius(a), bw=radius(b);
+    const joint = new Path2D();
+    joint.moveTo(ax-aw,ay); joint.lineTo(bx-bw,by);
+    joint.quadraticCurveTo(bx,by-1.6,bx+bw,by);
+    joint.lineTo(ax+aw,ay); joint.closePath();
+    const gradient=wash(c,ax-aw,ay,ax+aw,ay,[[0,colors[0]],[.27,colors[1]],[.55,colors[2]],[1,colors[0]]]);
+    fillPath(c,joint,gradient);
+    if(depth>=2) {
+      c.save();c.clip(joint);
+      for(let k=0;k<9;k++) {
+        const u=rand()*1.9-.95;
+        const vein=new Path2D();vein.moveTo(ax+aw*u,ay);vein.lineTo(bx+bw*u+(rand()-.5),by);
+        strokePath(c,vein,k%3?'rgba(33,61,43,.17)':'rgba(219,223,155,.27)',.42+rand()*.52);
+      }
+      c.restore();
+    }
+    const band=new Path2D(); band.moveTo(bx-bw*1.14,by+.8); band.quadraticCurveTo(bx,by-1,bx+bw*1.15,by+.8);
+    strokePath(c,band,colors[0],depth>1?2.2:1);
+    if (w>4) {
+      const jointLight = new Path2D(); jointLight.moveTo(bx-bw,by+2);jointLight.lineTo(bx+bw*.73,by+2);
+      strokePath(c,jointLight,'rgba(214,221,175,.44)',1);
+    }
+    if(i>0 && rand()>.29) {
+      const flip=rand()>.49?1:-1;
+      c.save(); c.translate(bx,by); c.scale(flip,1);
+      spray(c,0,0,-.25-rand()*.65,(25+w*6)*(.72+rand()*.75),depth,seed+71*i);
+      c.restore();
+    }
+  }
+}
+
+function mossStone(c,x,y,w,h,seed) {
+  const path=new Path2D('M-1 .05 Q-.89 -.48 -.55 -.65 Q-.4 -.89 -.12 -.84 Q.22 -1.03 .48 -.64 Q.77 -.60 .97 -.18 Q1.13 .04 .75 .12 Q-.10 .30 -1 .05Z');
+  const rock=new Path2D();rock.addPath(path,new DOMMatrix([w,0,0,h,x,y]));
+  glow(c,x+w*.09,y+h*.10,w*1.15,h*.34,'rgba(28,54,49,.54)','rgba(28,54,49,0)');
+  weatheredRock(c,rock,[Math.floor(x-w*1.12),Math.floor(y-h*1.08),Math.ceil(w*2.31),Math.ceil(h*1.45)],'moss',seed);
+}
+
+function prepare(c) {
+  const rand=seededRandom(9421);
+  c.fillStyle=wash(c,0,0,900,620,[[0,'#739083'],[.48,'#bac6ab'],[.8,'#92ad97'],[1,'#516f64']]);
+  c.fillRect(0,0,1200,675);
+  glow(c,618,192,480,365,'rgba(235,233,191,.9)','rgba(217,225,186,0)');
+  // Several groves leave an opening in the canopy above the stream.
+  for(let i=0;i<70;i++) {
+    const x=rand()*1340-50;
+    c.save();c.globalAlpha=.24+rand()*.17;
+    culm(c,x,428+rand()*47,-36-rand()*190,(rand()-.55)*118,1.8+rand()*2,0,809+i*7);
+    c.restore();
+  }
+  glow(c,612,332,505,155,'rgba(224,229,194,.70)','rgba(230,229,206,0)');
+  for(let i=0;i<21;i++) {
+    const x=i<11 ? rand()*385-40 : 831+rand()*411;
+    c.save();c.globalAlpha=.45+rand()*.15;
+    culm(c,x,438+rand()*30,-55-rand()*65,(rand()-.54)*161,2.3+rand()*3.3,1,1521+i*11);c.restore();
+  }
+  const grove=Nature.snapshot(c);
+  const pondReflection=waterSurface(grove,450);
+  const shoreLayer=Nature.layer(), bank=shoreLayer.getContext('2d');
+  const water=new Path2D('M0 453 Q311 437 471 453 Q586 445 667 427 Q717 420 778 436 Q883 445 1200 431 V675 H0Z');
+  fillPath(c,water,wash(c,590,428,465,678,[[0,'#b5c5a7'],[.45,'#90aa94'],[1,'#618c84']]));
+  glow(c,608,459,262,72,'rgba(228,229,184,.66)','rgba(227,229,195,0)');
+  for(let i=0;i<220;i++) {
+    const y=452+rand()*224, x=rand()*1200, len=2+rand()*44;
+    const r=new Path2D();r.moveTo(x,y);r.quadraticCurveTo(x+len*.5,y-1,x+len,y);
+    strokePath(c,r,i%2?'rgba(213,221,181,.25)':'rgba(54,92,79,.15)',.5+rand()*.8);
+  }
+  fillPath(bank,new Path2D('M0 420 Q113 424 170 453 Q225 456 286 473 Q208 472 167 480 Q87 474 0 502Z'),'#627f6a');
+  fillPath(bank,new Path2D('M1200 408 Q1054 412 991 435 Q911 444 872 463 Q940 461 1018 473 Q1104 465 1200 482Z'),'#68826e');
+  for(const [x,y,w,h] of [[57,459,62,31],[136,458,48,20],[223,470,36,16],[269,473,16,8],[929,462,43,22],[993,449,53,29],[1066,453,68,44],[1153,459,96,43],[808,505,36,17],[844,506,18,8],[789,548,13,6]]) {
+    mossStone(bank,x,y,w,h,x+y);
+  }
+  // Broken patches of moss at the waterline hide the bases of the nearest bamboo.
+  const groundLeft = new Path2D('M-10 425 Q44 429 82 451 Q112 453 164 462 Q130 468 98 477 Q68 495 23 501 Q7 509 -10 510Z');
+  fillPath(bank,groundLeft,wash(bank,0,438,45,508,[[0,'#547059'],[.68,'#65836b'],[1,'#82977b']]));
+  const groundRight = new Path2D('M980 441 Q1025 445 1069 451 Q1121 449 1210 431 V489 Q1150 478 1094 475 Q1038 456 980 459Z');
+  fillPath(bank,groundRight,'#637e68');
+  for(const [x,y,tilt,w] of [[-12,508,69,8],[50,506,91,8],[96,473,-82,6],[170,461,-127,5],[982,453,157,8],[1041,459,-38,7],[1104,467,76,11],[1184,485,-96,10]]) {
+    culm(bank,x,y,-90,tilt,w,2,x+701);
+  }
+  for(const [x,y,w,h] of [[22,501,37,20],[58,500,19,11],[87,478,34,12],[1015,458,26,11],[1183,482,45,18]]) mossStone(bank,x,y,w,h,x+200);
+  c.drawImage(shoreLayer,0,0);
+  const rain=Array.from({length:78},()=>({x:rand()*1290,y:rand()*730,speed:140+rand()*102,len:8+rand()*12,alpha:.15+rand()*.22}));
+  return {rain,pondReflection,shoreLayer};
+}
+
+function animate(c,t,{rain,pondReflection,shoreLayer}) {
+  c.save();c.globalAlpha=.62;pondReflection(c,t);c.restore();
+  c.drawImage(shoreLayer,0,0);
+  for(const drop of rain) {
+    const journey=(drop.y+t*drop.speed)%729;
+    const x=drop.x-journey*.11, y=journey-23;
+    const line=new Path2D();line.moveTo(x,y);line.lineTo(x-drop.len*.11,y+drop.len);
+    strokePath(c,line,'rgba(229,239,215,'+drop.alpha+')',1);
+  }
+  for(const [x,y,size,delay] of [[691,489,.67,.32],[532,536,.91,.72],[957,562,.85,.12],[700,616,1.12,.58]]) {
+    const p=(t/4.5+delay)%1;
+    c.save();c.globalAlpha=Math.sin(Math.PI*p)*.68;c.beginPath();
+    c.ellipse(x,y,(8+49*p)*size,(1+6.6*p)*size,0,.22,Math.PI*1.94);
+    c.strokeStyle='#e4e6ca';c.lineWidth=1.5;c.stroke();c.restore();
+  }
+  // Two nearby sprays catch the breeze at different moments.
+  c.save();c.translate(1219,77);c.scale(-1,1);
+  spray(c,0,0,.39+Math.sin(t*.86)*.036,315,3,571);
+  spray(c,54,-54,.71+Math.sin(t*.81+.7)*.029,206,3,197);c.restore();
+  spray(c,-25,119,.13+Math.sin(t*.92+2)*.035,198,3,907);
+}
+window.sceneReady = World.run('bamboo', () => landscape(prepare, animate));
+</script></body></html>

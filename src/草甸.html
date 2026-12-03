@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>流萤草甸 · 望远</title>
+<style>html,body,canvas{display:block;margin:0;width:100%;height:100%;overflow:hidden;background:#485467}</style></head>
+<body><canvas role="img" aria-label="薄暮里的野花草甸，弯月升起，萤火虫从草叶间缓缓飞过。"></canvas>
+<script src="风景查看.js"></script><script src="scenery.js"></script><script src="nature.js"></script><script src="实景/three.js"></script><script src="实景引擎.js"></script><script src="实景自然.js"></script><script>
+'use strict';
+function crest(x) { return 376 - 29*Math.sin(x/180+.6) + 13*Math.cos(x/320); }
+
+function oak(c,x,y,size,seed) {
+  const r=seededRandom(seed);
+  c.save(); c.translate(x,y); c.scale(size,size);
+  fillPath(c,new Path2D('M-5 0 Q-2 -22 -9 -40 L-21 -51 -18 -53 -8 -46 -13 -61 -10 -62 -4 -44 5 -51 14 -67 17 -64 10 -44 3 -33 2 -11 6 0Z'),'#414852');
+  // Irregular lobes are built from small leaf clusters. Lit crowns overlap the shaded interior.
+  const leafy=Nature.layer(120,78),lc=leafy.getContext('2d'),im=lc.createImageData(120,78);
+  for(let yy=0;yy<78;yy++)for(let xx=0;xx<120;xx++){
+    const dx=(xx-60)/50,dy=(yy-43)/26;
+    const patches=Nature.field(xx*.071+seed,yy*.080),fine=Nature.noise(xx*.76,yy*.71);
+    const density=1-Math.sqrt(dx*dx+dy*dy)+(patches-.52)*.98+(fine-.50)*.17;
+    if(density<0)continue;
+    const lit=Nature.clamp(.37-dx*.21-dy*.27+(patches-.45)*1.7);
+    const k=(yy*120+xx)*4;
+    im.data[k]=39+lit*51+fine*12;im.data[k+1]=49+lit*48+fine*9;im.data[k+2]=51+lit*33;
+    im.data[k+3]=Math.min(255,density*1700);
+  }
+  lc.putImageData(im,0,0);c.drawImage(leafy,-60,-101);
+  c.restore();
+}
+
+function sprig(c,x,y,h,lean,type,close) {
+  c.save();c.translate(x,y);
+  const stem=new Path2D();stem.moveTo(0,0);stem.quadraticCurveTo(lean*.20,-h*.56,lean,-h);
+  strokePath(c,stem,close?'#526a63':'#667a70',close?1.6:1);
+  for(let i=0;i<3;i++) {
+    const v=.24+i*.18,dir=i%2?-1:1,bx=lean*v*v,by=-h*v;
+    const leaf=new Path2D();leaf.moveTo(bx,by);
+    leaf.quadraticCurveTo(bx+dir*h*.12,by-h*.045,bx+dir*h*.17,by-h*.18);
+    leaf.quadraticCurveTo(bx+dir*h*.07,by-h*.14,bx,by);
+    fillPath(c,leaf,close?'#506861':'#6b7e71');
+  }
+  c.translate(lean,-h);
+  if(type==='clover') {
+    for(let i=0;i<9;i++) {
+      const a=i*2.4,span=close?4:2.6;
+      c.fillStyle=['#a18ca8','#b09aa9','#897e9b'][i%3];
+      c.beginPath();c.ellipse(Math.cos(a)*span,Math.sin(a)*span*.72-i*.56,span*.65,span*1.1,a,0,2*Math.PI);c.fill();
+    }
+  } else {
+    for(let i=0;i<8;i++) {
+      c.save();c.rotate(i*Math.PI/4+.22);
+      c.fillStyle=i%3?'#cec7ad':'#aaaeb0';c.beginPath();c.ellipse(0,-(close?4.5:2.8),close?2.0:1.35,close?4.9:3.1,.12,0,Math.PI*2);c.fill();c.restore();
+    }
+    c.fillStyle='#b79e6c';c.beginPath();c.arc(0,0,close?2.7:1.7,0,2*Math.PI);c.fill();
+  }
+  c.restore();
+}
+
+function prepare(c) {
+  const r=seededRandom(64839);
+  Nature.sky(c,402,{top:[53,71,101],edge:[227,172,145],sun:[.23,.83,.45],cloud:[159,139,155],seed:5,amount:.61});
+  for(let i=0;i<83;i++){
+    const x=r()*1200,y=r()*r()*239;
+    c.fillStyle='rgba(242,224,199,'+(.17+r()*.45)+')';c.beginPath();c.arc(x,y,.4+r()*.9,0,Math.PI*2);c.fill();
+  }
+  glow(c,884,103,74,74,'rgba(242,221,169,.13)','rgba(242,221,169,0)');
+  fillPath(c,new Path2D('M899 80 C886 86 878 103 887 119 Q893 130 906 131 C886 135 870 123 871 105 Q871 86 899 80Z'),'#f1dfb8');
+  Nature.terrain(c,{horizon:358,bottom:427,seed:48,relief:.47,fog:[143,135,157],haze:.93});
+  for(const [x,size,seed] of [[48,.50,17],[132,.88,27],[189,.61,19],[230,.4,14],[971,.24,28],[1004,.37,21],[1037,.3,65]]) oak(c,x,crest(x)+3,size,seed);
+  const field=new Path2D();field.moveTo(-5,crest(-5));
+  for(let x=0;x<=1205;x+=5) field.lineTo(x,crest(x));
+  field.lineTo(1205,675);field.lineTo(0,675);field.closePath();
+  Nature.material(c,field,[0,330,1200,345],(x,y,u,v)=>{
+    const depth=Math.max(.09,(y-crest(x))/340+.12),wx=(u-.5)*11/depth,wz=3.2/depth;
+    const grass=Nature.field(wx*2.3,wz*2.3),dapple=Nature.field(wx*.83+8,wz*.76);
+    const shadow=Nature.clamp(depth*.65+.19*Math.cos(u*7+wz*.29));
+    const l=(grass-.5)*37+(dapple-.5)*22;
+    return [112-58*shadow+l,120-52*shadow+l*.9,94-34*shadow+l*.67];
+  });
+  const trail=new Path2D('M563 407 Q524 417 556 426 C597 436 671 433 659 454 C642 484 475 489 458 520 C447 555 595 584 640 675 H442 C454 638 385 573 385 544 C382 498 546 478 603 463 Q640 449 575 440 Q478 422 563 407Z');
+  Nature.material(c,trail,[365,404,321,271],(x,y,u,v)=>{
+    const grass=Nature.field(x*.09,y*.18), earth=Nature.noise(x*.64,y*.54);
+    const l=(grass-.5)*38+(earth-.5)*20;
+    return [115-v*28+l,112-v*21+l,87-v*19+l,61+grass*100];
+  });
+  for(let i=0;i<21900;i++) {
+    const x=r()*1200,t=r(),y=crest(x)+(675-crest(x))*t,h=(1+t*t*13)*(.3+r());
+    const blade=new Path2D();blade.moveTo(x,y);blade.quadraticCurveTo(x+1.8,y-h*.62,x+2+h*.29,y-h);
+    strokePath(c,blade,i%3?'rgba(155,164,111,.46)':'rgba(41,60,47,.58)',.5+t*.44);
+    if(i%39===0){c.fillStyle=i%2?'#b5aea9':'#9c92a1';c.fillRect(x,y-h,1+t*1.2,1+t*.6);}
+  }
+  for(let i=0;i<83;i++) {
+    const x=r()*1220,y=469+r()*231;
+    sprig(c,x,y,4+(y-450)*(.08+r()*.13),r()*10-3,i%3?'clover':'daisy',false);
+  }
+  // Fine seed heads cross the skyline in the patches nearest the viewer.
+  for(let i=0;i<540;i++) {
+    const x=r()*1210,y=514+r()*175,h=5+r()*(y-489)*.18,lean=2+r()*7;
+    const stem=new Path2D();stem.moveTo(x,y);stem.quadraticCurveTo(x+1,y-h*.5,x+lean,y-h);
+    strokePath(c,stem,i%4?'rgba(102,113,73,.75)':'rgba(163,155,106,.76)',.65);
+    if(i%3===0){c.fillStyle='#9c9868';c.beginPath();c.ellipse(x+lean,y-h,1.0,3.9,.31,0,Math.PI*2);c.fill();}
+  }
+  const lights=Array.from({length:31},()=>({x:72+r()*1068,y:321+r()*259,p:r()*Math.PI*2,s:.46+r()*.63,radius:.92+r()*1.55}));
+  const stems=Array.from({length:22},(_,i)=>({x:960+r()*263,y:653+r()*64,h:34+r()*87,p:r()*6,type:i%4?'clover':'daisy'}));
+  return {lights,stems};
+}
+function animate(c,t,{lights,stems}) {
+  for(const s of stems) sprig(c,s.x,s.y,s.h,12+Math.sin(t*.83+s.p)*7,s.type,true);
+  for(const f of lights) {
+    const x=f.x+Math.sin(t*.47*f.s+f.p)*34+Math.sin(t*1.32+f.p)*3.6;
+    const y=f.y+Math.cos(t*.67*f.s+f.p)*12+Math.sin(t*1.06+2*f.p)*3;
+    const light=.52+.29*Math.sin(t*1.13+f.p);
+    glow(c,x,y,9*f.radius,6.8*f.radius,'rgba(245,221,128,'+light*.69+')','rgba(217,206,106,0)');
+    c.fillStyle='rgba(254,239,166,'+(light+.17)+')';c.beginPath();c.ellipse(x,y,f.radius*1.12,f.radius*.78,-.22,0,Math.PI*2);c.fill();
+  }
+}
+window.sceneReady = World.run('meadow', () => landscape(prepare, animate));
+</script></body></html>

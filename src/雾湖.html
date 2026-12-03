@@ -1,0 +1,94 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="license" href="实景/来源.html"><title>晨雾山湖 · 望远</title>
+<style>html,body,canvas{display:block;width:100%;height:100%;margin:0;overflow:hidden;background:#94a8af}</style></head>
+<body><canvas role="img" aria-label="晨光从山间透出，林岬伸入湖面，苍鹭飞过山谷，蜻蜓停在近岸芦穗上，右岸林间有松鸦、山雀、野兔和觅食的鹿。对岸树林和金色林隙沿山坡延伸，后方岩峰的石壁与碎石沟隐在晨光里，风吹过时，云影与林木的倒影被轻轻揉开，近岸浅水下透出卵石。"></canvas><script src="风景查看.js"></script><script src="scenery.js"></script><script src="nature.js"></script><script src="实景/three.js"></script><script src="实景引擎.js"></script><script src="实景/芦穗材质.js"></script><script src="实景/岩脊侧光.js"></script><script src="实景/珍妮湖岩壁.js"></script><script src="山湖光照.js"></script><script src="实景/湖床卵石.js"></script><script src="晨雾水面.js"></script><script src="晨雾水面画布.js"></script><script src="实景/谷岸草汀.js"></script><script src="实景山地.js"></script><script src="实景/生灵材质.js"></script><script src="湖畔形体.js"></script><script src="实景/林缘形体.js"></script><script src="林缘动物.js"></script><script src="湖畔生灵.js"></script><script src="湖畔生灵画布.js"></script><script src="晨雾湖岸.js"></script><script src="实景/湖山云层.js"></script><script src="湖景高清.js"></script><script src="实景/林岬地表.js"></script><script src="实景/林地表层.js"></script><script src="实景/林坡草木样本.js"></script><script src="实景/林冠分布.js"></script><script src="远眺植被.js"></script><script src="实景/枝叶体积.js"></script><script src="林间枝叶.js"></script><script src="林坡草木.js"></script><script src="实景/山坡灌木样本.js"></script><script src="实景/草坡植被分布.js"></script><script src="山坡灌丛.js"></script><script src="山湖中景.js"></script><script src="对岸林坡.js"></script><script src="晨雾远眺.js"></script><script src="实景/岩体扫描.js"></script><script src="实景/岩脚花株.js"></script><script src="实景/精细岩脊.js"></script><script src="精细岩脊.js"></script><script src="高山岩雪.js"></script><script src="提顿远山.js"></script><script src="晨雾天际.js"></script><script>
+'use strict';
+const bankY=403;
+let projectedHorizon,waterSurvey,reedAtlas,rushImage,canopyImage;
+function island(c,r) {
+  const shoreline=LakePoint.outline();
+  Nature.material(c,shoreline,[700,344,500,85],(x,y)=>{
+    const m=Nature.field(x*.10,y*.18),fine=Nature.noise(x*.85,y*.66);
+    return [41+m*49+fine*13,54+m*44+fine*9,51+m*36+fine*8];
+  });
+  LakePoint.canvasGrove(c,canopyImage);
+
+}
+// Shared photographed sites on the two-dimensional water plane. Each strip
+// tapers into the water; the short reflected underside breaks with the moving surface.
+function marshEdge(c,t) {
+  const tile=rushImage.width/4;
+  for(const [u,d,w,h,kind] of WangyuanAssets.woodBank.rushSites){
+    const range=d+LakeSpur.setback,f=LakeSpur.canvasFocal;
+    const px=600+f*d*Math.tan((.53-(.33+.4*u))*2*Math.PI)/range,base=bankY+1.68*f/range;
+    const width=w*f/range,height=h*f/range;
+    for(let j=0;j<16;j++){
+      const f=(j+.5)/16,shape=Math.min(1,f*6,(1-f)*4.5)*(.73+.19*Math.sin(f*6.28+kind)+.12*Math.cos(f*15.8));
+      const hh=height*shape,x=px+(f-.5)*width,sx=(kind+f)*tile;
+      c.save();c.globalAlpha=.28;c.translate(x,base+.08);c.scale(1,-1);
+      c.drawImage(rushImage,sx,0,tile/16,rushImage.height,.16*Math.sin(t*.74+f*4),-hh,width/16+.02,hh);c.restore();
+      c.drawImage(rushImage,sx,0,tile/16,rushImage.height,x,base-hh,width/16+.018,hh);
+    }
+  }
+}
+function prepare(c) {
+  const r=seededRandom(9271);
+  if(projectedHorizon){projectedHorizon(c,0);}else{
+  Nature.sky(c,424,{top:[103,142,165],edge:[231,221,195],sun:[.30,.69,.66],cloud:[216,219,211],seed:2,amount:.82});
+  Nature.terrain(c,{horizon:371,bottom:406,seed:11,relief:.96,fog:[171,191,193],haze:.85});
+  }
+  // Low-lying moisture accumulates along the base of the wooded slopes.
+  for(let i=0;i<18;i++)glow(c,r()*1250,376+r()*31,90+r()*176,3+r()*10,'rgba(223,225,207,.095)','rgba(222,224,208,0)');
+  const islandLayer=Nature.layer(),il=islandLayer.getContext('2d');island(il,r);
+  c.drawImage(islandLayer,0,0);
+  const still=Nature.snapshot(c),reflected=Nature.layer(1200,675);
+  const mirror=reflected.getContext('2d',{willReadFrequently:true}),paintWater=LakeWaterCanvas.create(waterSurvey);
+  function renderWater(view,t){
+    if(projectedHorizon){projectedHorizon(mirror,t);mirror.drawImage(islandLayer,0,0);}
+    else mirror.drawImage(still,0,0);
+    view.drawImage(reflected,0,0);
+    if(projectedHorizon)projectedHorizon.drawZoom(view,t);
+    if(projectedHorizon){projectedHorizon(mirror,t,true);mirror.drawImage(islandLayer,0,0);}
+    LakeWildlifeCanvas.distant(mirror,t);
+    paintWater(view,reflected,bankY,t);
+    projectedHorizon?.contact(view);
+  }
+  const reedRandom=seededRandom(1659464573);
+  const reeds=Array.from({length:28},()=>({x:965+reedRandom()*249,h:72+reedRandom()*119,lean:28*reedRandom()-9,phase:reedRandom()*6.28}));
+  const perch=reeds.reduce((a,b)=>Math.abs(b.x-1035)<Math.abs(a.x-1035)?b:a);
+  return {islandLayer,water:renderWater,reeds,perch};
+}
+function animate(c,t,{islandLayer,water,reeds,perch}) {
+  water(c,t);
+  marshEdge(c,t);
+  c.drawImage(islandLayer,0,0);
+  const fogX=259+Math.sin(t*.12)*59;
+  glow(c,fogX,382,198,8,'rgba(239,233,211,.23)','rgba(228,229,214,0)');
+  LakeWildlifeCanvas.distant(c,t);
+  for(const reed of reeds){
+    const [tipX,tipY]=LakeWildlifeCanvas.reedTip(reed,t);
+    const stem=new Path2D();stem.moveTo(reed.x,685);stem.quadraticCurveTo(reed.x+2,tipY+reed.h*.4,tipX,tipY);
+    strokePath(c,stem,'#738162',1.1);
+    for(let k=0;k<2;k++){
+      const sign=k?1:-1,h=reed.h*(.32+.10*Math.sin(reed.phase+k)),x=reed.x,sy=685-h*.58;
+      const blade=new Path2D();blade.moveTo(x,sy);
+      blade.quadraticCurveTo(x+sign*h*.49,sy-h*.72,x+sign*h*.86,sy-h*.22);
+      blade.quadraticCurveTo(x+sign*h*.49,sy-h*.62,x,sy+3);
+      fillPath(c,blade,k?'#78805a':'#687357');
+    }
+    for(let j=0;j<10;j++){
+      const u=j/10,side=j%2?1:-1,kind=(j+Math.floor(reed.phase*10))%6,length=9+(1-u)*13;
+      c.save();c.translate(tipX+4*u,tipY-26*u);c.rotate(side*(1.64-.94*u)+.050*Math.sin(t*.66+reed.phase+j));
+      const width=length*WangyuanAssets.reedSurvey.aspects[kind];
+      c.drawImage(reedAtlas,kind%3*224,Math.floor(kind/3)*416,224,416,-width/2,-length,width,length);
+      c.restore();
+    }
+  }
+  LakeWildlifeCanvas.dragon(c,t,perch);
+  LakePoint.canvasLight(c,t);
+}
+window.sceneReady=World.run('lake',async()=>{
+  const [horizon,survey,atlas,rush,trees]=await Promise.all([lakeHorizonCanvas().catch(()=>null),LakeWater.prepare(),World.img(WangyuanAssets.reedSurvey.sprays),World.img(WangyuanAssets.valleyRush),World.img(WangyuanAssets.bankPlants.atlas),LakeAnatomy.prepare(),ForestAnimals.prepare()]);
+  projectedHorizon=horizon;waterSurvey=survey;rushImage=rush;reedAtlas=atlas;canopyImage=trees;
+  landscape(prepare,animate,redraw=>{if(horizon)horizon.redraw=redraw;});
+});
+</script></body></html>

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>落日海岸 · 望远</title>
+<style>*{box-sizing:border-box}html,body,canvas{display:block;margin:0;width:100%;height:100%;overflow:hidden;background:#c7a090}</style></head>
+<body><canvas role="img" aria-label="落日照亮海蚀拱门，金色碎光铺向远处。薄薄的白浪沿沙滩推来，又缓缓退去。"></canvas>
+<script src="风景查看.js"></script><script src="scenery.js"></script><script src="nature.js"></script><script src="实景/three.js"></script><script src="实景引擎.js"></script><script src="实景自然.js"></script><script>
+'use strict';
+const horizon = 306;
+function shore(x) {
+  return 505 + x*.105 + 23*Math.sin(x/185+.58) + 10*Math.sin(x/89+.32);
+}
+
+function prepare(c) {
+  const r=seededRandom(1927);
+  Nature.sky(c,horizon+5,{top:[119,143,162],edge:[246,182,124],sun:[.52,.85,.84],cloud:[224,178,159],seed:6,amount:.95});
+  glow(c,619,251,174,104,'rgba(255,216,155,.53)','rgba(255,195,130,0)');
+  c.fillStyle='#ffe5af';c.beginPath();c.arc(619,255,19,0,Math.PI*2);c.fill();
+  glow(c,619,257,43,40,'rgba(255,229,172,.58)','rgba(255,222,156,0)');
+  const rocks=Nature.layer(), rc=rocks.getContext('2d');
+  const cape=new Path2D('M-20 220 L27 223 55 231 89 231 117 240 150 243 176 254 207 256 228 269 256 276 293 282 314 292 363 297 381 306 0 313Z');
+  fillPath(rc,cape,'#ab9291');
+  weatheredRock(rc,new Path2D('M-15 252 L35 244 63 248 87 259 105 258 124 269 152 276 167 285 197 287 202 295 239 300 264 310 302 315 294 318 48 328 -15 331Z'),[-18,239,327,95],'sandstone',10);
+  const arch=new Path2D('M763 380 Q775 373 779 359 L782 350 787 347 788 340 793 336 796 308 802 299 805 283 816 274 818 260 821 253 829 248 833 239 838 230 846 227 855 224 860 217 867 210 873 212 882 216 890 215 900 213 907 220 914 225 932 227 939 232 950 243 955 251 960 266 968 265 976 283 984 299 986 330 995 343 1002 360 1017 374 1025 382 Q1001 390 931 383 L911 380 902 367 899 350 Q894 335 879 334 Q861 334 856 352 L849 378 841 384 Q801 388 763 380Z');
+  weatheredRock(rc,arch,[758,204,271,188],'sandstone',62);
+  weatheredRock(rc,new Path2D('M1048 379 L1056 369 1057 353 1063 341 1062 327 1072 319 1078 324 1084 322 1088 337 1098 348 1102 366 1113 376 1115 382Z'),[1043,314,77,74],'sandstone',38);
+  c.drawImage(rocks,0,0);
+  const water=waterSurface(Nature.snapshot(c),horizon,{ocean:true,sunX:619/1200});
+  const beach=new Path2D();beach.moveTo(-10,shore(-10)-43);
+  for(let x=-10;x<=1210;x+=5)beach.lineTo(x,shore(x)-43);
+  beach.lineTo(1210,679);beach.lineTo(-10,679);beach.closePath();
+  Nature.material(c,beach,[0,437,1200,238],(x,y)=>{
+    const wet=Nature.clamp(1-(y-shore(x)+12)/62),grain=Nature.noise(x*.86,y*.83);
+    const streak=Nature.field(x*.037+9,y*.13),l=(grain-.5)*22+(streak-.5)*28;
+    return [195-wet*51+l,165-wet*38+l,135-wet*26+l*.91];
+  });
+  for(let i=0;i<100;i++){
+    const x=r()*1200,y=shore(x)+17+r()*133,w=.7+r()*2.9;
+    if(y>672)continue;
+    glow(c,x+w,y+.55,w*1.7,w*.58,'rgba(82,64,62,.32)','rgba(82,64,62,0)');
+    c.fillStyle=i%3?'#a48e7b':'#b5a48c';c.beginPath();c.ellipse(x,y,w,w*.41,-.15,0,Math.PI*2);c.fill();
+  }
+  const lace=Nature.layer(384,42),lc=lace.getContext('2d'),im=lc.createImageData(384,42);
+  for(let y=0;y<42;y++)for(let x=0;x<384;x++){
+    const k=(y*384+x)*4, broad=Nature.field(x*.040,y*.081);
+    const cells=Nature.noise(x*.16+broad*3,y*.26+broad*4);
+    const foam=Nature.clamp((.20-Math.abs(cells-.48))*6);
+    im.data[k]=246;im.data[k+1]=238;im.data[k+2]=215;
+    im.data[k+3]=155*foam*Nature.clamp((broad-.28)*2)*Math.sin((y+.5)/42*Math.PI);
+  }
+  lc.putImageData(im,0,0);
+  return {water,rocks,lace};
+}
+
+function waveY(x,t,row) {
+  return shore(x)-row + (9+row*.035)*Math.sin(t*.76+x*.006+row*.026)
+       + 3.8*Math.sin(x*.032-t*.57+row*.17) + 1.55*Math.sin(x*.093+t*.71);
+}
+
+function surf(c,t,row,depth,lace) {
+  const crest=new Path2D(), water=new Path2D();
+  for(let x=-8;x<=1208;x+=4) {
+    const y=waveY(x,t,row);
+    if(x===-8){crest.moveTo(x,y);water.moveTo(x,y);}
+    else {crest.lineTo(x,y);water.lineTo(x,y);}
+  }
+  for(let x=1208;x>=-8;x-=4) water.lineTo(x,waveY(x,t,row)-depth-4*Math.sin(x*.018+t));
+  water.closePath();
+  fillPath(c,water,row===0?'rgba(155,185,170,.25)':'rgba(175,206,190,.16)');
+  strokePath(c,crest,row===0?'rgba(250,237,204,.88)':'rgba(238,230,200,.72)',row===0?2.7:1.45);
+  for(let x=-8;x<=1208;x+=4){
+    const y=waveY(x,t,row),sx=((x+8+Math.floor(t*1.5))%376+376)%376;
+    const thick=(row===0?8:4)+3*(1+Math.sin(x*.027-t));
+    c.drawImage(lace,sx,0,4,42,x,y-thick,4.4,thick);
+  }
+  for(let x=-18,i=0;x<1210;x+=19,i++) {
+    const phase=x*.049+t*.74;
+    if(Math.sin(i*2.72+.6*Math.sin(t*.67))<-.55) continue;
+    const y=waveY(x,t,row);
+    const len=7+5*Math.sin(phase), lift=(3.8+2.2*Math.sin(i*3.72+t))*(row===0?1:.7);
+    const lace=new Path2D();lace.moveTo(x,y-1);
+    lace.bezierCurveTo(x+2,y-lift*2,x+len*.7,y-lift*2.3,x+len,y-lift);
+    lace.quadraticCurveTo(x+len*1.3,y-1.6,x+len*1.75,y-2);
+    strokePath(c,lace,'rgba(251,237,210,.31)',.85);
+  }
+}
+
+function animate(c,t,{water,rocks,lace}) {
+  const sea=new Path2D();sea.moveTo(-8,horizon);sea.lineTo(1208,horizon);
+  for(let x=1208;x>=-8;x-=4)sea.lineTo(x,waveY(x,t,0));
+  sea.closePath();c.save();c.clip(sea);water(c,t);c.restore();
+  c.save();c.beginPath();c.rect(756,385,370,70);c.clip();c.translate(0,385*(1+.34));c.scale(1,-.34);
+  c.globalAlpha=.21;c.drawImage(rocks,Math.sin(t*.6)*.9,0);c.restore();
+  c.drawImage(rocks,0,0);
+  surf(c,t,0,50,lace);surf(c,t,72,7,lace);surf(c,t,35,11,lace);
+  for(const [x,y,w] of [[797,389,38],[951,390,56],[1085,387,28]]) {
+    const p=(t*.23+x*.01)%1;
+    c.save();c.globalAlpha=.52*Math.sin(p*Math.PI);c.beginPath();
+    c.ellipse(x,y,w*(.65+p),3.7+p*1.9,0,.11,Math.PI*.98);
+    c.strokeStyle='#f9debb';c.lineWidth=1.65;c.stroke();c.restore();
+  }
+}
+window.sceneReady = World.run('coast', () => landscape(prepare, animate));
+</script></body></html>

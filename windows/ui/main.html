@@ -1,0 +1,10 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'">
+<title>望远</title><link rel="stylesheet" href="main.css"><script src="main.js" defer></script></head>
+<body><main><header><div class="mark" aria-hidden="true">◒</div><h1>望远</h1></header>
+<div class="modes" role="group" aria-label="计时模式"><button id="schedule">工作时段</button><button id="manual">自由专注</button></div>
+<section><h2 id="status">专注计时</h2><strong id="time">45:00</strong><p id="next">工作日 09:00–12:00 · 13:30–18:00</p></section>
+<div class="actions"><button id="rest">休息一下</button><button id="toggle">暂停提醒</button><button id="reset" hidden>重置</button></div>
+<label for="scene">休息风景<select id="scene"><option value="rotate">自动轮换</option><option value="lake">晨雾山湖</option><option value="bamboo">雨中竹林</option><option value="coast">落日海岸</option><option value="meadow">流萤草甸</option><option value="snow">雪落山居</option><option value="reef">浅海漫游</option></select></label>
+<footer>每次休息 1 分钟 · 静音<br>关闭此窗口后，望远会在系统托盘继续计时。</footer>
+</main></body></html>

@@ -1,0 +1,7 @@
+{
+  "name": "eye-care",
+  "productName": "望远",
+  "version": "1.31.0",
+  "main": "main.cjs",
+  "private": true
+}
