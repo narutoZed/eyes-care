@@ -25,6 +25,40 @@ def normal_mix(normal, detail):
     return unit(t * (t * u).sum(-1, keepdims=True) / np.maximum(t[:, :, 2:], 0.05) - u)
 
 
+def lay_of_coat(pos, normal, kind):
+    """Rest-space fur tracts shared by the UV fibres, skinned tufts and light response."""
+    x, y, z = pos.T
+    deer = kind != "Rabbit"
+    height = np.clip((y - (0.12 if deer else 0.03)) / (0.46 if deer else 0.15), 0, 1)
+    chest = np.exp(-(((z - (0.40 if deer else 0.22)) / (0.25 if deer else 0.13)) ** 2))
+    muzzle = np.clip(((1.05 if deer else 0.56) - z) / (0.18 if deer else 0.09), 0, 1)
+    shoulder = np.exp(
+        -(((z - (0.30 if deer else 0.22)) / (0.27 if deer else 0.115)) ** 2)
+        - ((y - (0.83 if deer else 0.21)) / (0.31 if deer else 0.13)) ** 2
+    )
+    direction = np.column_stack(
+        (
+            (0.12 + 0.21 * shoulder) * np.sign(x) + 0.06 * np.sin(23 * z),
+            -(0.25 + 0.78 * chest + 0.86 * (1 - height))
+            + shoulder * np.tanh(10 * (z - (0.28 if deer else 0.20))),
+            -(0.93 + 0.13 * np.cos(7 * y)) * height,
+        )
+    )
+    # Fine ear hair follows the pinna. Long throat and flank guard hairs trail backwards.
+    ear = np.clip((y - (1.38 if deer else 0.38)) / (0.09 if deer else 0.10), 0, 1)
+    direction[:, 1] += 1.85 * ear
+    direction = unit(direction - normal * (normal * direction).sum(1, keepdims=True))
+    length = (
+        (0.64 + 0.51 * chest + 0.25 * (1 - normal[:, 1]))
+        * (0.31 + 0.69 * muzzle)
+        * (0.47 + 0.53 * height)
+        * (1 - 0.49 * ear)
+    )
+    if kind == "Head":
+        length *= 0.54
+    return direction, length
+
+
 def sample_surface(desc, number, rng, kind):
     xyz, n, uv = np.array(desc["xyz"]), np.array(desc["nrm"]), np.array(desc["uv"])
     tri = np.array(desc["indices"]).reshape(-1, 3)
@@ -42,31 +76,14 @@ def sample_surface(desc, number, rng, kind):
 
     pos = interp(xyz)
     normal = unit(interp(n))
-    x, y, z = pos.T
-    deer = kind != "Rabbit"
-    h = np.clip((y - (0.12 if deer else 0.03)) / (0.46 if deer else 0.15), 0, 1)
-    chest = np.exp(-(((z - (0.40 if deer else 0.22)) / (0.25 if deer else 0.13)) ** 2))
-    muzzle = np.clip(((1.05 if deer else 0.56) - z) / (0.18 if deer else 0.09), 0, 1)
-    tilt = np.sin(16 * z + 4 * y) * 0.13 + rng.normal(0, 0.12, number)
-    direction = np.column_stack(
-        (
-            0.12 * np.sign(x) + 0.09 * np.sin(z * 23),
-            -(0.37 + 0.70 * chest + 0.9 * (1 - h)),
-            -(0.88 + 0.17 * np.cos(7 * y)) * h,
-        )
-    )
-    direction = unit(direction - normal * (normal * direction).sum(1, keepdims=True))
+    direction, fur = lay_of_coat(pos, normal, kind)
     cross = unit(np.cross(normal, direction))
+    tilt = 0.09 * np.sin(16 * pos[:, 2] + 4 * pos[:, 1]) + rng.normal(0, 0.11, number)
     direction = unit(direction + tilt[:, None] * cross)
     cross = unit(np.cross(normal, direction))
-    fur = (
-        (0.65 + 0.46 * chest + 0.19 * (1 - normal[:, 1]))
-        * (0.32 + 0.68 * muzzle)
-        * (0.48 + 0.52 * h)
+    length = (
+        (0.034 if kind != "Rabbit" else 0.0185) * fur * rng.uniform(0.60, 1.34, number)
     )
-    if kind == "Head":
-        fur *= 0.52
-    length = (0.030 if deer else 0.017) * fur * rng.uniform(0.58, 1.30, number)
     du, dv = np.transpose(delta[chosen], (1, 0, 2))
     duv = uv[ids[:, 1:]] - uv[ids[:, :1]]
     uu = (du * du).sum(1)
@@ -98,45 +115,92 @@ def sample_surface(desc, number, rng, kind):
 
 def groom(src, desc, name, seed, model_root):
     rng = np.random.default_rng(seed)
-    size = 1536 if name in ("Body", "Rabbit") else 1024
+    size = 2048 if name in ("Body", "Rabbit") else 1536
     rgba = np.asarray(
         src.convert("RGBA").resize((size, size), Image.Resampling.LANCZOS),
         dtype=np.float32,
     )
-    count = {"Body": 34000, "Head": 9000, "Rabbit": 23000}[name]
-    _, _, _, _, _, _, root, t, cross, l = sample_surface(desc, count, rng, name)
-    q = root * size
-    span = t * (l * size)[:, None]
-    bend = cross * (rng.normal(0, 0.10, count) * l * size)[:, None]
-    width = np.clip(
-        np.linalg.norm(cross * (l * 0.14 * size)[:, None], axis=1), 0.6, 6.5
+    count = {"Body": 43000, "Head": 14500, "Rabbit": 32000}[name]
+    _, _, _, _, _, _, root, tangent, across, length = sample_surface(
+        desc, count, rng, name
     )
-    layer = Image.new("L", (size, size), 128)
-    pen = ImageDraw.Draw(layer)
-    for i in range(count):
-        if not (1.6 < np.linalg.norm(span[i]) < 42):
+    roots = root * size
+    spans = tangent * (length * size)[:, None]
+    spread = across * (length * size * 0.19)[:, None]
+    # Build each lock as a dark undercoat pocket plus several diverging, tapered
+    # hairs. They share a growth direction, so filtering preserves the larger lock.
+    coat = Image.new("L", (size, size), 128)
+    pen = ImageDraw.Draw(coat)
+    for start, span, fan in zip(roots, spans, spread):
+        if not 2 < np.linalg.norm(span) < 82:
             continue
-        start = q[i]
-        end = start + span[i]
-        mid = start + 0.55 * span[i] + bend[i]
-        pts = [tuple(start), tuple(mid), tuple(end)]
-        shade = int(rng.uniform(66, 115))
-        tip = int(rng.uniform(148, 223))
-        pen.line(pts, fill=shade, width=max(1, round(width[i] * 1.40)))
+        width = min(8, max(1, round(np.linalg.norm(fan))))
+        curve = fan * rng.uniform(-0.56, 0.56)
         pen.line(
-            [tuple(start + 0.22 * span[i]), tuple(mid), tuple(start + 0.91 * span[i])],
-            fill=tip,
-            width=max(1, round(width[i] * 0.69)),
+            [
+                tuple(start),
+                tuple(start + 0.48 * span + curve),
+                tuple(start + 0.76 * span),
+            ],
+            fill=int(rng.uniform(65, 106)),
+            width=width,
         )
-        if name == "Rabbit":
+        for offset in (-0.72, -0.22, 0.24, 0.74):
+            stem = start + fan * offset * 0.69
+            reach = span * rng.uniform(0.78, 1.19)
+            middle = stem + 0.53 * reach + curve
+            tip = stem + reach + fan * offset * 0.81
             pen.line(
-                [tuple(start + 0.69 * span[i] + 0.35 * bend[i]), tuple(end)],
-                fill=int(rng.uniform(70, 124)),
-                width=1,
+                [tuple(stem), tuple(middle), tuple(tip)],
+                fill=int(rng.uniform(94, 144)),
+                width=max(1, round(0.35 * width)),
             )
-    field = np.asarray(layer, dtype=np.float32) / 255 - 0.5
-    mass = gaussian_filter(field, 1.25)
-    rel = 0.78 * field + 0.54 * mass - 0.34 * gaussian_filter(field, 8.0)
+            pen.line(
+                [tuple(stem + 0.30 * reach), tuple(middle), tuple(tip)],
+                fill=int(rng.uniform(153, 215)),
+                width=max(1, round(0.19 * width)),
+            )
+            if name == "Rabbit":
+                pen.line(
+                    [tuple(0.25 * middle + 0.75 * tip), tuple(tip)],
+                    fill=int(rng.uniform(67, 110)),
+                    width=1,
+                )
+    # Soft interlocking groups sit beneath the shafts. This scale is visible
+    # along the throat and haunch even when a single hair covers less than a pixel.
+    bed = Image.new("L", (size, size), 128)
+    painter = ImageDraw.Draw(bed)
+    for start, span, fan in zip(roots[::6], spans[::6], spread[::6]):
+        if not 4 < np.linalg.norm(span) < 75:
+            continue
+        fan = fan * rng.uniform(1.3, 2.4)
+        end = start + 1.34 * span
+        shoulder = start + 0.63 * span
+        painter.polygon(
+            [
+                tuple(start - fan),
+                tuple(start + 0.60 * fan),
+                tuple(shoulder + fan),
+                tuple(end),
+                tuple(shoulder - 0.60 * fan),
+            ],
+            fill=int(rng.uniform(78, 121)),
+        )
+        painter.polygon(
+            [
+                tuple(start - 0.55 * fan),
+                tuple(shoulder - 0.58 * fan),
+                tuple(end - 0.07 * span),
+                tuple(shoulder + 0.04 * fan),
+            ],
+            fill=int(rng.uniform(143, 183)),
+        )
+    clumps = gaussian_filter(np.asarray(bed, dtype=np.float32) / 255 - 0.5, 1.6)
+    field = np.asarray(coat, dtype=np.float32) / 255 - 0.5
+    mass = gaussian_filter(field, 1.65)
+    rel = (
+        0.85 * field + 0.88 * mass - 0.31 * gaussian_filter(field, 10.0) + 0.89 * clumps
+    )
     rgb = rgba[:, :, :3] / 255
     # Preserve facial markings, the wet nose and the iris atlas.
     valid = np.clip((rgb.max(axis=2) - 0.07) / 0.20, 0, 1) * rgba[:, :, 3] / 255
@@ -151,11 +215,11 @@ def groom(src, desc, name, seed, model_root):
         rgb[:, :, 0] -= 0.11 * warm * valid
         rgb[:, :, 1] += 0.23 * warm * valid
         rgb[:, :, 2] -= 0.035 * warm * valid
-    colour = np.clip(rgb * (1 + (0.85 * rel * valid)[:, :, None]), 0, 1)
+    colour = np.clip(rgb * (1 + (0.94 * rel * valid)[:, :, None]), 0, 1)
     # Keep opacity and edge padding consistent with the author's UV islands.
-    dy, dx = np.gradient(gaussian_filter(field, 0.65))
+    dy, dx = np.gradient(gaussian_filter(field, 0.7) + 0.68 * mass + 1.10 * clumps)
     detail = unit(
-        np.stack([-dx * 2.65, dy * 2.65, np.ones_like(dx)], axis=-1)
+        np.stack([-dx * 3.15, dy * 3.15, np.ones_like(dx)], axis=-1)
         * np.dstack([valid, valid, np.ones_like(valid)])
     )
     if name == "Rabbit":
@@ -227,9 +291,9 @@ def pack(species, model_root, scratch):
 
     def acc(array, arity, typ, bound=False):
         formats = {"VEC3": 3, "VEC2": 2, "VEC4": 4, "SCALAR": 1}
-        array = np.asarray(array, dtype={5123: "<u2", 5126: "<f4"}[typ]).reshape(
-            -1, formats[arity]
-        )
+        array = np.asarray(
+            array, dtype={5120: "i1", 5123: "<u2", 5126: "<f4"}[typ]
+        ).reshape(-1, formats[arity])
         a = {
             "bufferView": view(array.tobytes()),
             "componentType": typ,
@@ -256,15 +320,33 @@ def pack(species, model_root, scratch):
             .copy()
         )
 
+    def packed_lay(direction, fullness):
+        # Four signed bytes per vertex keep the layout aligned for D3D and Metal.
+        attr = np.column_stack(
+            (
+                direction[:, 0],
+                -direction[:, 2],
+                direction[:, 1],
+                np.clip(fullness, 0, 1),
+            )
+        )
+        i = acc(np.rint(np.clip(attr, -1, 1) * 127), "VEC4", 5120)
+        j["accessors"][i]["normalized"] = True
+        return i
+
     # Additional tapered guard hairs share the skin matrices of their source triangle.
     # No per-frame strand simulation or transparent sorting is needed.
     for mesh in j["meshes"]:
         prim = mesh["primitives"][0]
         kind = j["materials"][prim["material"]]["name"]
-        if kind not in ("Body", "Rabbit"):
+        if kind not in geom:
             continue
-        count = 1400 if kind == "Body" else 830
-        factor = 1.46 / 546.6 if kind == "Body" else 0.59 / 1506.8
+        direction, fullness = lay_of_coat(
+            np.array(geom[kind]["xyz"]), np.array(geom[kind]["nrm"]), kind
+        )
+        prim["attributes"]["_COATFLOW"] = packed_lay(direction, fullness)
+        count = {"Body": 2050, "Rabbit": 1250, "Head": 240}[kind]
+        factor = 0.59 / 1506.8 if kind == "Rabbit" else 1.46 / 546.6
         rng = np.random.default_rng(271 if kind == "Body" else 563)
         ids, weights, base, N, T, B, uv, du, dv, L = sample_surface(
             geom[kind], count, rng, kind
@@ -278,8 +360,11 @@ def pack(species, model_root, scratch):
         bones = []
         influence = []
         idx = []
+        strand_lay = []
         for i in range(count):
             if base[i, 1] < (0.16 if kind == "Body" else 0.055):
+                continue
+            if kind == "Head" and (base[i, 2] > 0.93 or base[i, 1] < 1.19):
                 continue
             joint, imp = np.unique(J[ids[i]].ravel(), return_inverse=True)
             combined = np.bincount(
@@ -299,7 +384,9 @@ def pack(species, model_root, scratch):
                 (0, 1, -0.04, 0.77),
                 (0.54, -0.64, 0.68, 0.99),
                 (0.54, 0.64, 0.68, 1.10),
-                (1, 0, 1, 1.35 if i % 5 else 0.75),
+                (0.76, -0.08, 0.80, 0.84),
+                (1.12, -0.47, 1.12, 0.98 if i % 5 else 0.68),
+                (0.94, 0.49, 0.94, 0.76 if kind == "Rabbit" else 0.96),
             ]:
                 off = b * width + curl * a * a
                 v = base[i] + T[i] * a * L[i] + B[i] * off + N[i] * h * lift
@@ -316,7 +403,8 @@ def pack(species, model_root, scratch):
                 colors.append([luma, luma * 0.985, luma * 0.955])
                 bones.append(js)
                 influence.append(ws)
-            idx.extend(start + n for n in (0, 1, 2, 1, 3, 2, 2, 3, 4))
+                strand_lay.append(T[i])
+            idx.extend(start + n for n in (0, 1, 2, 1, 3, 2, 2, 3, 4, 2, 4, 5, 4, 3, 6))
         mat = {
             "name": kind + " guard hairs",
             "pbrMetallicRoughness": dict(materials[kind]["pbrMetallicRoughness"]),
@@ -330,6 +418,9 @@ def pack(species, model_root, scratch):
                 "mode": 4,
                 "indices": acc(idx, "SCALAR", 5123),
                 "attributes": {
+                    "_COATFLOW": packed_lay(
+                        np.array(strand_lay), np.ones(len(strand_lay))
+                    ),
                     "POSITION": acc(positions, "VEC3", 5126, True),
                     "NORMAL": acc(normals, "VEC3", 5126),
                     "TEXCOORD_0": acc(coords, "VEC2", 5126),

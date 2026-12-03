@@ -90,7 +90,8 @@
       el.innerHTML=content;el.addEventListener('click',click);bar.append(el);return el;
     }
     const minus=button('out','缩小',icon('M5 12h14'),()=>step(-1));
-    const reset=button('reset','还原为 100%','100%',()=>set(1));
+    const windowsControls=location.protocol==='eye-care:';
+    const reset=button('reset','还原为 100%',windowsControls?icon('M4 10a8 8 0 1 1 1.5 8M4 4v6h6'):'100%',()=>set(1));
     const plus=button('in','放大',icon('M5 12h14M12 5v14'),()=>step(1));
     const enter=icon('M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6');
     const leave=icon('M10 4v6H4M14 4v6h6M20 14h-6v6M4 14h6v6');
@@ -116,7 +117,10 @@
     document.addEventListener('fullscreenchange',fullChanged);document.addEventListener('webkitfullscreenchange',fullChanged);fullChanged();
     const canvas=()=>document.querySelector('canvas');
     window.wangyuanViewport.listen(s=>{
-      reset.textContent=Math.round(s.zoom*100)+'%';minus.disabled=s.zoom<=1;plus.disabled=s.zoom>=maxZoom;
+      const percent=Math.round(s.zoom*100)+'%';
+      if(windowsControls){reset.title='当前 '+percent+'，点击还原';reset.setAttribute('aria-label',reset.title);}
+      else reset.textContent=percent;
+      minus.disabled=s.zoom<=1;plus.disabled=s.zoom>=maxZoom;
       canvas()?.toggleAttribute('data-magnified',s.zoom>1);
     });
     const pointers = new Map();

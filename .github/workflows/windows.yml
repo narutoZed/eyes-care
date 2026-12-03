@@ -1,8 +1,13 @@
 name: Windows desktop
 on:
   push:
-    paths: ['windows/**', 'Start-Windows.cmd', 'src/**', '.github/workflows/windows.yml']
+    paths: ['windows/**', 'Start-Windows.cmd', 'src/**', 'tools/package_windows.py', '.github/workflows/windows.yml']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish both verified portable ZIPs as a release
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -10,17 +15,65 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-2025, windows-11-arm]
+        include:
+          - { runner: windows-2025, arch: x64 }
+          - { runner: windows-11-arm, arch: arm64 }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: node --test windows/clock.test.cjs
-      - name: Prepare the runtime with the Windows launcher
+      - name: Prepare the runtime with the source launcher
         shell: cmd
         run: call Start-Windows.cmd --prepare-only
-      - name: Exercise the desktop app and play a complete break
-        run: node windows/smoke.mjs
+      - name: Build and extract the offline package
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $native = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+          if ($native -ne $env:ARCH) { throw "Expected $env:ARCH, got $native" }
+          Write-Host "Native Windows architecture: $native"
+          $runtime = (Get-Content windows/runtime.json | ConvertFrom-Json).version
+          $version = (Get-Content windows/package.json | ConvertFrom-Json).version
+          $name = "eyes-care-$version-windows-$env:ARCH.zip"
+          curl.exe --fail --location --retry 2 --silent --show-error --output runtime.zip "https://github.com/electron/electron/releases/download/v$runtime/electron-v$runtime-win32-$env:ARCH.zip"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/package_windows.py $env:ARCH runtime.zip $name
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m zipfile -e $name portable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "PACKAGE=$name" >> $env:GITHUB_ENV
+      - name: Verify the packaged landscape and a complete break on Windows
+        run: node windows/smoke.mjs "portable/Wangyuan/望远.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-${{ matrix.arch }}
+          path: ${{ env.PACKAGE }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: portable-*
+          merge-multiple: true
+          path: dist
+      - name: Publish the tested binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./windows/package.json').version")
+          cd dist
+          sha256sum *.zip > SHA256SUMS.txt
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "望远 $version" --notes-file ../windows/release-notes.md *.zip SHA256SUMS.txt

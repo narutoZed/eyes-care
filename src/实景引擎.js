@@ -47,7 +47,17 @@ const World = (() => {
     return new T.MeshStandardMaterial({map,normalMap,roughness:.84,metalness:0,envMapIntensity:.30});
   }
   function context(canvas) {
-    const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'});
+    const windows=/^Win/.test(navigator.platform);
+    const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power',
+      failIfMajorPerformanceCaveat:windows});
+    // Software D3D adapters can take longer than the break to draw the full GPU scene.
+    // The existing canvas renderer also skins the mammals using their original UV maps.
+    if(windows){
+      const gl=renderer.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info');
+      if(info&&/swiftshader|llvmpipe|basic render driver|\bwarp\b/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))){
+        renderer.dispose();renderer.forceContextLoss();throw Error('Using the software landscape on this adapter');
+      }
+    }
     renderer.outputColorSpace=T.SRGBColorSpace;
     renderer.shadowMap.enabled=true;
     renderer.shadowMap.type=T.PCFSoftShadowMap;

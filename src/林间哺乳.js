@@ -46,15 +46,37 @@ const WoodlandMammals = (() => {
               centre,
               ((kind === 'doe' ? 1.68 : 1.0) * local.getMaxScaleOnAxis()) / s,
             );
-            if (!eye)
+            if (mesh.geometry.hasAttribute('_coatflow')) {
               m.onBeforeCompile = (shader) => {
-                shader.fragmentShader = shader.fragmentShader.replace(
-                  '#include <lights_fragment_end>',
-                  `#include <lights_fragment_end>
-            float coatEdge=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
-            reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.19,.16,.12)*coatEdge*coatEdge;`,
-                );
+                shader.vertexShader =
+                  'attribute vec4 _coatflow; varying vec4 furFlow;\n' +
+                  shader.vertexShader.replace(
+                    '#include <skinnormal_vertex>',
+                    `#include <skinnormal_vertex>
+                  vec3 shaft=mat3(modelViewMatrix)*mat3(skinMatrix)*_coatflow.xyz;
+                  furFlow=vec4(shaft/max(length(shaft),.00001),_coatflow.w);`,
+                  );
+                shader.fragmentShader =
+                  'varying vec4 furFlow;\n' +
+                  shader.fragmentShader.replace(
+                    '#include <lights_fragment_end>',
+                    `#include <lights_fragment_end>
+                  vec3 toEye=normalize(vViewPosition);
+                  float edge=1.-clamp(abs(dot(normal,toEye)),0.,1.);
+                  float glow=.12*edge*edge;
+                  #if NUM_DIR_LIGHTS > 0
+                    vec3 projected=furFlow.xyz-normal*dot(furFlow.xyz,normal);
+                    vec3 strand=projected/max(length(projected),.001);
+                    vec3 halfLight=normalize(toEye+directionalLights[0].direction);
+                    float along=dot(strand,halfLight);
+                    float lobe=pow(max(0.,1.-along*along),9.);
+                    float sky=.35+.65*max(0.,dot(normal,directionalLights[0].direction));
+                    glow+=.18*lobe*(.28+.72*edge)*sky*furFlow.w;
+                  #endif
+                  reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.89,.74)*glow;`,
+                  );
               };
+            }
           });
           let skin;
           model.scene.traverse((m) => {
@@ -75,56 +97,88 @@ const WoodlandMammals = (() => {
     if (f < edge) covered = edge * integral(f / edge);
     else if (f > 1 - edge) covered = 1 - edge - edge * integral((1 - f) / edge);
     else covered = f - 0.5 * edge;
-    return [(steps * covered) / (1 - edge), smooth(f / edge) * smooth((1 - f) / edge)];
+    return (steps * covered) / (1 - edge);
   }
   function deerMotion(t, set) {
     const cycle = Math.floor(t / 28),
-      phase = t - 28 * cycle;
-    const [a, wa] = travel(phase, 0.68, 4.6, 3),
-      [b, wb] = travel(phase, 17.85, 5.48, 4);
-    const steps = cycle * 7 + a + b,
-      walking = wa + wb;
-    set('Browse', t + 31, 1 - walking);
-    set('Walk', steps * 1.16, walking);
-    return steps * 0.63;
+      phase = t - cycle * 28;
+    const first = travel(phase, 0.68, 4.6, 3),
+      second = travel(phase, 17.85, 5.48, 4);
+    const stride = cycle * 7 + first + second;
+    // Lift the head and take weight before translating, then settle after the last planted step.
+    const moving = envelope(phase, 0.04, 0.78, 5.23, 6.03) + envelope(phase, 17.13, 17.93, 23.28, 24.08);
+    set('Browse', t + 31, 1 - moving);
+    set('Walk', stride * 1.16, moving);
+    return { distance: stride * 0.63, stride, moving };
   }
-  // Each row is a bout of bounds. Distance advances fastest while the hind
-  // feet extend and the front feet have yet to take weight.
   const bouts = [
-    { start: 2.85, period: 0.72, length: 0.46, count: 3, clip: 'Bound' },
-    { start: 10.15, period: 1.03, length: 0.24, count: 1, clip: 'Hop' },
-    { start: 15.0, period: 0.69, length: 0.49, count: 3, clip: 'Bound' },
-    { start: 22.0, period: 0.79, length: 0.37, count: 2, clip: 'Bound' },
+    {
+      at: 2.85,
+      clip: 'Bound',
+      steps: [
+        [0.79, 0.36],
+        [0.65, 0.55],
+        [0.76, 0.47],
+      ],
+    },
+    { at: 10.15, clip: 'Hop', steps: [[1.03, 0.24]] },
+    {
+      at: 15,
+      clip: 'Bound',
+      steps: [
+        [0.74, 0.41],
+        [0.64, 0.56],
+        [0.73, 0.5],
+      ],
+    },
+    {
+      at: 22,
+      clip: 'Bound',
+      steps: [
+        [0.84, 0.33],
+        [0.72, 0.41],
+      ],
+    },
   ];
-  const lap = bouts.reduce((sum, b) => sum + b.length * b.count, 0);
-  function rabbitMotion(t, set) {
+  const lap = bouts.reduce((sum, b) => sum + b.steps.reduce((n, step) => n + step[1], 0), 0);
+  function rabbitMotion(t, set, curves) {
     const cycle = Math.floor(t / 28),
-      clock = t - cycle * 28;
+      clock = t - 28 * cycle;
     let distance = cycle * lap,
-      movement = 0;
-    for (const b of bouts) {
-      const progress = Math.max(0, Math.min(b.count, (clock - b.start) / b.period));
-      const part = progress % 1,
-        hop = b.clip === 'Hop';
-      const airborne = hop ? smooth((part - 0.19) / 0.55) : part - 0.061 * Math.sin(tau * part);
-      distance += b.length * (Math.floor(progress) + airborne);
-      const end = b.start + b.period * b.count;
-      if (clock > b.start - 0.26 && clock < end + 0.25) {
-        movement = envelope(clock, b.start - 0.26, b.start + 0.035, end - 0.045, end + 0.25);
-        set(b.clip, progress * (hop ? 1 : 2 / 3), movement);
+      moving = 0,
+      impact = 0;
+    for (const bout of bouts) {
+      let start = bout.at,
+        phase = 0;
+      const curve = curves[bout.clip],
+        last = curve.length - 1;
+      for (const [duration, length] of bout.steps) {
+        const f = clamp((clock - start) / duration),
+          at = f * last,
+          i = Math.min(last - 1, Math.floor(at));
+        distance += length * (curve[i] + (at - i) * (curve[i + 1] - curve[i]));
+        phase += f;
+        const age = clock - start - duration * (bout.clip === 'Hop' ? 0.76 : 0.72);
+        if (age > 0 && age < 0.52) impact += Math.exp(-9 * age) * Math.sin(17 * age);
+        start += duration;
+      }
+      if (clock > bout.at - 0.36 && clock < start + 0.36) {
+        moving = envelope(clock, bout.at - 0.36, bout.at + 0.045, start - 0.03, start + 0.36);
+        set(bout.clip, phase * (bout.clip === 'Hop' ? 1 : 2 / 3), moving);
       }
     }
     const listen = envelope(clock, 5.45, 6.4, 8.75, 9.74) + envelope(clock, 17.72, 18.66, 20.39, 21.38);
-    set('Listen', t + 2.4, (1 - movement) * listen);
-    set('Sit', t + 1.5, (1 - movement) * (1 - listen));
-    return distance;
+    set('Listen', t + 2.4, (1 - moving) * listen);
+    set('Sit', t + 1.5, (1 - moving) * (1 - listen));
+    return { distance, moving, impact };
   }
 
   // The long sides follow the bank. Round the ends during locomotion so a
   // grazing or listening animal naturally pauses broadside on dry ground.
   function bankTrail(distance, straight, turnLength) {
-    const half = straight + turnLength,
-      farSide = Math.floor(distance / half) % 2;
+    const half = straight + turnLength;
+    distance = ((distance % (2 * half)) + 2 * half) % (2 * half);
+    const farSide = Math.floor(distance / half) % 2;
     const s = distance % half,
       sign = farSide ? -1 : 1,
       radius = turnLength / Math.PI;
@@ -199,6 +253,103 @@ const WoodlandMammals = (() => {
     }
     return copy;
   }
+  // The baked stride supplies flexion and toe roll. Correct the two leg segments
+  // against a fixed bank-space footprint so neither turns nor slope changes drag a planted hoof.
+  function hoofPlant(scene, root, heightAt, remember) {
+    const v = () => new T.Vector3(),
+      q = () => new T.Quaternion();
+    const hip = v(),
+      knee = v(),
+      ankle = v(),
+      toe = v(),
+      goal = v(),
+      start = v(),
+      end = v(),
+      ray = v(),
+      pole = v(),
+      bend = v(),
+      from = v(),
+      to = v();
+    const parentQ = q(),
+      jointQ = q(),
+      deltaQ = q(),
+      hoofQ = q();
+    root.updateMatrixWorld(true);
+    const legs = [
+      ['Backleg_L', 0.21],
+      ['Frontleg_L', 0.035],
+      ['Backleg_R', 0.71],
+      ['Frontleg_R', 0.535],
+    ].map(([name, offset]) => {
+      const joints = ['', '001', '002', '002_end'].map((s) => scene.getObjectByName(name + s));
+      joints.slice(0, 3).forEach(remember);
+      const reference = root.worldToLocal(joints[3].getWorldPosition(v()));
+      return { joints, offset, reference, front: name.startsWith('Front') };
+    });
+    function footprint(out, step, reference) {
+      const [x, z, angle] = bankTrail(step * 0.63, 1.89, 2.52),
+        c = Math.cos(angle),
+        s = Math.sin(angle);
+      out.x = x + c * reference.x + s * reference.z;
+      out.z = z - s * reference.x + c * reference.z;
+    }
+    function aim(joint, child, at) {
+      joint.getWorldPosition(from);
+      child.getWorldPosition(to).sub(from).normalize();
+      from.subVectors(at, from).normalize();
+      deltaQ.setFromUnitVectors(to, from);
+      joint.getWorldQuaternion(jointQ);
+      joint.parent.getWorldQuaternion(parentQ);
+      joint.quaternion.copy(parentQ.invert()).multiply(deltaQ).multiply(jointQ);
+    }
+    return (stride, weight) => {
+      if (weight <= 0.001) return;
+      for (const {
+        joints: [upper, lower, distal, tip],
+        offset,
+        reference,
+        front,
+      } of legs) {
+        const phase = stride + offset,
+          step = Math.floor(phase),
+          f = phase - step,
+          stance = 0.685;
+        const swing = clamp((f - stance) / (1 - stance)),
+          mix = swing ** 3 * (10 + swing * (-15 + 6 * swing));
+        footprint(start, step - offset + 0.5 * stance, reference);
+        footprint(end, step + 1 - offset + 0.5 * stance, reference);
+        goal.lerpVectors(start, end, mix);
+        goal.y =
+          heightAt(goal.x, goal.z) +
+          reference.y +
+          (front ? 0.078 : 0.095) * 16 * swing ** 2 * (1 - swing) ** 2 * (1.16 - 0.33 * swing);
+        if (root.parent) root.parent.localToWorld(goal);
+        tip.getWorldPosition(toe);
+        distal.getWorldPosition(ankle);
+        goal.sub(toe).multiplyScalar(weight).add(ankle);
+        upper.getWorldPosition(hip);
+        lower.getWorldPosition(knee);
+        distal.getWorldQuaternion(hoofQ);
+        const first = hip.distanceTo(knee),
+          second = knee.distanceTo(ankle);
+        ray.subVectors(goal, hip);
+        const reach = Math.min(ray.length(), first + second - 0.00001);
+        ray.normalize();
+        pole.subVectors(knee, hip);
+        pole.addScaledVector(ray, -pole.dot(ray));
+        if (pole.lengthSq() < 1e-8) continue;
+        const along = (first ** 2 - second ** 2 + reach ** 2) / (2 * reach);
+        bend
+          .copy(hip)
+          .addScaledVector(ray, along)
+          .addScaledVector(pole.normalize(), Math.sqrt(Math.max(0, first ** 2 - along ** 2)));
+        aim(upper, lower, bend);
+        aim(lower, distal, goal);
+        distal.quaternion.copy(lower.getWorldQuaternion(parentQ).invert()).multiply(hoofQ);
+      }
+    };
+  }
+
   function create(kind, heightAt) {
     const model = source[kind],
       scene = cloneSkin(model.scene),
@@ -246,10 +397,36 @@ const WoodlandMammals = (() => {
     const sole = model.soleIndices,
       local = new T.Matrix4(),
       sample = new T.Vector3();
+    const layers = new Map();
+    function remember(bone) {
+      if (!layers.has(bone)) layers.set(bone, bone.quaternion.clone());
+      return bone;
+    }
+    const spine = remember(scene.getObjectByName(isDeer ? 'Backbone001' : 'Spine001'));
+    const poll = remember(scene.getObjectByName('Head'));
+    const left = remember(scene.getObjectByName(isDeer ? 'Head_L001' : 'Ear_L001'));
+    const right = remember(scene.getObjectByName(isDeer ? 'Head_R001' : 'Ear_R001'));
+    const plant = isDeer ? hoofPlant(scene, root, heightAt, remember) : null;
+    const curves = isDeer ? null : scene.getObjectByName('RabbitRig').userData.forwardTravel;
     function update(t) {
+      for (const [bone, pose] of layers) bone.quaternion.copy(pose);
       for (const action of Object.values(actions)) action.weight = 0;
-      const distance = isDeer ? deerMotion(t, set) : rabbitMotion(t, set);
+      const motion = isDeer ? deerMotion(t, set) : rabbitMotion(t, set, curves),
+        { distance, moving } = motion;
       mixer.update(0);
+      for (const [bone, pose] of layers) pose.copy(bone.quaternion);
+      const breath = Math.sin((isDeer ? 1.55 : 2.65) * t + 0.25 * Math.sin(0.49 * t)) * (1 - 0.68 * moving);
+      spine.rotateX((isDeer ? 0.017 : 0.036) * breath);
+      poll.rotateX((isDeer ? -0.013 : -0.027) * breath);
+      const listen = envelope(t % 13.7, 1.5, 1.85, 2.6, 3.35),
+        reply = envelope(t % 13.7, 2.1, 2.44, 3.15, 3.8);
+      left.rotateY(0.18 * listen * (1 - 0.7 * moving));
+      right.rotateY(-0.13 * reply * (1 - 0.7 * moving));
+      if (!isDeer) {
+        left.rotateX(0.21 * motion.impact);
+        right.rotateX(0.16 * motion.impact);
+        poll.rotateX(-0.061 * motion.impact);
+      }
       const [x, z, angle] = isDeer ? bankTrail(distance, 3 * 0.63, 4 * 0.63) : bankTrail(distance, 1.54, 1.02);
       const cs = Math.cos(angle),
         sn = Math.sin(angle);
@@ -260,6 +437,7 @@ const WoodlandMammals = (() => {
       root.rotation.set(-roll, angle, pitch, 'YXZ');
       root.parent?.updateWorldMatrix(true, false);
       root.updateMatrixWorld(true);
+      if (plant) plant(motion.stride, moving);
       if (root.parent) local.copy(root.parent.matrixWorld).invert();
       else local.identity();
       local.multiply(coat.matrixWorld);
@@ -281,9 +459,9 @@ const WoodlandMammals = (() => {
   // the same coat atlas. Sample a mip level suitable for each projected face.
   const mips = new WeakMap();
   function pixels(material) {
-    if (mips.has(material)) return mips.get(material);
-    const image = material.map.image,
-      levels = [];
+    const image = material.map.image;
+    if (mips.has(image)) return mips.get(image);
+    const levels = [];
     let src = image;
     for (
       let w = image.width, h = image.height;
@@ -296,7 +474,7 @@ const WoodlandMammals = (() => {
       levels.push({ w, h, rgba: ctx.getImageData(0, 0, w, h).data });
       src = canvas;
     }
-    mips.set(material, levels);
+    mips.set(image, levels);
     return levels;
   }
   function software(animal, anchor) {

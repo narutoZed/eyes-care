@@ -75,6 +75,86 @@ function retimeBrowse(rig, clip) {
     });
   clip.resetDuration();
 }
+// Filter the wrap of the repeated bound in joint space. Quaternions from
+// both sides of a sample must be in the same hemisphere before averaging.
+function seamlessBound(clip) {
+  const samples = 36,
+    duration = clip.duration;
+  const times = Float32Array.from({ length: samples + 1 }, (_, i) => (duration * i) / samples);
+  clip.tracks = clip.tracks.map((track) => {
+    if (track.times.length <= 1) return track;
+    const interpolate = track.createInterpolant(),
+      size = track.getValueSize();
+    const rotations = track.ValueTypeName === 'quaternion';
+    const output = new Float32Array(times.length * size);
+    for (let i = 0; i < samples; i++) {
+      const centre = Array.from(interpolate.evaluate(times[i])),
+        blended = new Float64Array(size);
+      for (const [offset, weight] of [
+        [-0.035, 0.2],
+        [0, 0.6],
+        [0.035, 0.2],
+      ]) {
+        const value = interpolate.evaluate((times[i] + offset + duration) % duration);
+        const sign = rotations && value.reduce((d, v, j) => d + v * centre[j], 0) < 0 ? -1 : 1;
+        for (let j = 0; j < size; j++) blended[j] += sign * weight * value[j];
+      }
+      const norm = rotations ? Math.hypot(...blended) : 1;
+      for (let j = 0; j < size; j++) output[i * size + j] = blended[j] / norm;
+    }
+    output.set(output.subarray(0, size), samples * size);
+    return new track.constructor(track.name, times, output).optimize();
+  });
+}
+
+// Infer root travel from the backward motion of the paws carrying weight.
+// Airborne samples inherit the nearest contact speeds, then integrate to a
+// normalized stride. Changing stride length does not change footfall order.
+function forwardTravel(rig, clip) {
+  const frames = 48,
+    mixer = new T.AnimationMixer(rig),
+    action = mixer.clipAction(clip).play();
+  const paws = ['FrontPaw_L', 'FrontPaw_R', 'BackPaw_L', 'BackPaw_R'].map((k) => rig.getObjectByName(k));
+  const point = new T.Vector3(),
+    poses = [];
+  action.paused = true;
+  for (let i = 0; i <= frames; i++) {
+    action.time = Math.min(clip.duration - 0.00001, (clip.duration * i) / frames);
+    mixer.update(0);
+    poses.push(
+      paws.map((p) => {
+        p.getWorldPosition(point);
+        return [point.y, point.z];
+      }),
+    );
+  }
+  mixer.stopAllAction();
+  mixer.uncacheRoot(rig);
+  const floor = Math.min(...poses.flat().map(([y]) => y));
+  const speed = Array.from({ length: frames }, (_, i) => {
+    let total = 0,
+      weighted = 0;
+    poses[i].forEach(([y, z], paw) => {
+      const back = z - poses[i + 1][paw][1],
+        clearance = 0.000392 * (y - floor);
+      const load = Math.exp(-((clearance / 0.054) ** 2));
+      if (back > 0) {
+        weighted += load * back;
+        total += load;
+      }
+    });
+    return total > 0.09 ? weighted / total : null;
+  });
+  const contact = speed.filter((v) => v !== null).sort((a, b) => a - b);
+  const cruise = contact[Math.floor(contact.length / 2)] || 1;
+  const at = (i) =>
+    Math.max(0.23 * cruise, Math.min(2.3 * cruise, speed[Math.min(frames - 1, Math.max(0, i))] ?? cruise));
+  const curve = [0];
+  for (let i = 0; i < frames; i++)
+    curve.push(curve[i] + (at(i - 2) + 3 * at(i - 1) + 5 * at(i) + 3 * at(i + 1) + at(i + 2)) / 13);
+  return curve.map((n) => Number((n / curve[frames]).toFixed(5)));
+}
+
 for (const species of ['doe', 'rabbit']) {
   const isDeer = species === 'doe';
   const root = parse(isDeer ? assets + '/doe/deer-female-mesh.fbx' : assets + '/rabbit/rabbit.fbx');
@@ -138,6 +218,16 @@ for (const species of ['doe', 'rabbit']) {
   if (isDeer) {
     retimeBrowse(root, animations[0]);
     animations.push(makeWalk(T, root));
+  }
+  if (!isDeer) {
+    const bound = animations.find((clip) => clip.name === 'Bound');
+    seamlessBound(bound);
+    root.name = 'RabbitRig';
+    root.userData.forwardTravel = Object.fromEntries(
+      animations
+        .filter((clip) => ['Bound', 'Hop'].includes(clip.name))
+        .map((clip) => [clip.name, forwardTravel(root, clip)]),
+    );
   }
   const glb = await new GLTFExporter().parseAsync(root, { binary: true, animations, onlyVisible: false });
   fs.writeFileSync(out + '/' + species + '.base.glb', Buffer.from(glb));
