@@ -10,6 +10,7 @@ $form = New-Object Windows.Forms.Form
 $form.ClientSize = New-Object Drawing.Size(320,180)
 $form.Show()
 $report = Join-Path $stage 'status'
+$env:WANGYUAN_DESKTOP_TRACE = Join-Path $stage 'native-trace.txt'
 $info = New-Object Diagnostics.ProcessStartInfo
 $info.FileName = Join-Path $stage 'Wangyuan.scr'
 $info.UseShellExecute = $false
@@ -20,7 +21,7 @@ try {
   do {
     [Windows.Forms.Application]::DoEvents()
     Start-Sleep -Milliseconds 100
-    if ($child.HasExited) { throw "Preview exited with $($child.ExitCode): $(Get-Content -ErrorAction SilentlyContinue $report)" }
+    if ($child.HasExited) { Get-Content -ErrorAction SilentlyContinue $env:WANGYUAN_DESKTOP_TRACE; throw "Preview exited with $($child.ExitCode): $(Get-Content -ErrorAction SilentlyContinue $report)" }
   } until ((Test-Path $report) -or (Get-Date) -ge $end)
   if (!(Test-Path $report) -or (Get-Content -Raw $report).Trim() -ne 'playing') { throw 'Screen saver preview did not play' }
   $form.Close()
@@ -111,6 +112,7 @@ function Test-Wallpaper($fixture) {
             Start-Sleep -Milliseconds 100
         }
         if (!(Test-Path $report) -or (Get-Content -Raw $report).Trim() -ne 'playing') {
+            Get-Content -ErrorAction SilentlyContinue $env:WANGYUAN_DESKTOP_TRACE
             $diagnosis = if ($fixture) { $fixture.Diagnose($wall.Id) } else { "Explorer" }
             throw "Desktop host failed: $(Get-Content -ErrorAction SilentlyContinue $report) $diagnosis"
         }
