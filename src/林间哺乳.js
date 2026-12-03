@@ -406,6 +406,17 @@ const WoodlandMammals = (() => {
     const poll = remember(scene.getObjectByName('Head'));
     const left = remember(scene.getObjectByName(isDeer ? 'Head_L001' : 'Ear_L001'));
     const right = remember(scene.getObjectByName(isDeer ? 'Head_R001' : 'Ear_R001'));
+    // Take an upright neck/head pair from the deer's own walk clip. Blending
+    // only these joints lets it lift out of a grazing pose with feet planted.
+    const neck = isDeer ? remember(poll.parent) : null;
+    let upright;
+    if (neck) {
+      set('Walk', .32, 1);
+      mixer.update(0);
+      upright = [neck.quaternion.clone(), poll.quaternion.clone()];
+      actions.Walk.weight = 0;
+      mixer.update(0);
+    }
     const plant = isDeer ? hoofPlant(scene, root, heightAt, remember) : null;
     const curves = isDeer ? null : scene.getObjectByName('RabbitRig').userData.forwardTravel;
     function update(t) {
@@ -413,6 +424,20 @@ const WoodlandMammals = (() => {
       for (const action of Object.values(actions)) action.weight = 0;
       const motion = isDeer ? deerMotion(t, set) : rabbitMotion(t, set, curves),
         { distance, moving } = motion;
+      const interest = LakeEncounters.forAnimal(kind);
+      if (!isDeer && interest.attention > 0) {
+        const listen = .88 * interest.attention * (1 - moving);
+        for (const action of Object.values(actions)) action.weight *= 1 - listen;
+        set('Listen', t, actions.Listen.weight + listen);
+      }
+      // Blend the existing crouch, takeoff and landing clip into a stationary
+      // rabbit's idle pose. A running rabbit keeps its original stride.
+      if (!isDeer && interest.response > 0 && interest.elapsed < 1.15 && !actions.Hop.weight) {
+        const age = interest.elapsed;
+        const blend = envelope(age, 0, .14, .94, 1.15) * (1 - smooth(moving / .6));
+        for (const action of Object.values(actions)) action.weight *= 1 - blend;
+        set('Hop', clamp(age / 1.05) * actions.Hop.getClip().duration, blend);
+      }
       mixer.update(0);
       for (const [bone, pose] of layers) pose.copy(bone.quaternion);
       const breath = Math.sin((isDeer ? 1.55 : 2.65) * t + 0.25 * Math.sin(0.49 * t)) * (1 - 0.68 * moving);
@@ -426,6 +451,18 @@ const WoodlandMammals = (() => {
         left.rotateX(0.21 * motion.impact);
         right.rotateX(0.16 * motion.impact);
         poll.rotateX(-0.061 * motion.impact);
+      }
+      if (interest.attention || interest.response) {
+        const watch = interest.attention, flick = interest.response;
+        if (upright) {
+          const raised = clamp(.95 * watch + .80 * flick);
+          neck.quaternion.slerp(upright[0], raised);
+          poll.quaternion.slerp(upright[1], raised);
+        }
+        poll.rotateY(watch * (.20 + .55 * interest.side));
+        poll.rotateX((isDeer ? -.32 : -.18) * watch - .23 * flick);
+        left.rotateZ(.24 * watch + .39 * flick);
+        right.rotateZ(-.21 * watch - .31 * flick);
       }
       const [x, z, angle] = isDeer ? bankTrail(distance, 3 * 0.63, 4 * 0.63) : bankTrail(distance, 1.54, 1.02);
       const cs = Math.cos(angle),
@@ -619,14 +656,15 @@ const WoodlandMammals = (() => {
         anchor.rotation.y = yaw;
         const animal = create(kind, site.heightAt);
         anchor.add(animal.root);
-        return { animal, anchor, draw: software(animal, anchor) };
+        return { kind, animal, anchor, draw: software(animal, anchor) };
       });
-    for (const { animal, anchor, draw } of canvasAnimals) {
+    for (const { kind, animal, anchor, draw } of canvasAnimals) {
       animal.update(t);
       const centre = anchor.localToWorld(animal.root.position.clone()),
         scale = LakeSpur.canvasFocal / -centre.z;
       const x = 600 + centre.x * scale,
         y = 403 - (centre.y - 1.68) * scale;
+      LakeEncounters.canvas(kind,c,x,y-(kind==='doe'?.63:.22)*scale,(kind==='doe'?.88:.37)*scale);
       if (visible(c, x, y - 0.5 * scale, 1.75 * scale)) draw(c, x, y);
     }
   }

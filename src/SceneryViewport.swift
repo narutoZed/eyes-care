@@ -16,7 +16,14 @@ struct SceneViewport: Equatable {
     }
 }
 
+struct AnimalPointer {
+    enum Kind: String { case hover, tap, leave }
+    let kind: Kind
+    let point: CGPoint
+}
+
 @MainActor final class RestDisplay: ObservableObject {
+    let animalPointer = PassthroughSubject<AnimalPointer, Never>()
     private let views = CurrentValueSubject<SceneViewport, Never>(SceneViewport())
     var viewport: SceneViewport { views.value }
     var viewportChanges: AnyPublisher<SceneViewport, Never> { views.eraseToAnyPublisher() }
@@ -104,6 +111,30 @@ final class PhotoInputView: NSView {
     weak var display: RestDisplay?
     private var lastPinch: CGPoint?
     private var lastDrag: CGPoint?
+    private var tracking: NSTrackingArea?
+    private var clickOrigin: CGPoint?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero,
+            options: [.inVisibleRect, .activeAlways, .mouseMoved, .mouseEnteredAndExited],
+            owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    private func clearInterest() {
+        clickOrigin = nil
+        display?.animalPointer.send(AnimalPointer(kind: .leave, point: .zero))
+    }
+
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseMoved(with event: NSEvent) {
+        guard lastDrag == nil, window?.isVisible == true else { return }
+        display?.animalPointer.send(AnimalPointer(kind: .hover, point: location(event)))
+    }
+    override func mouseExited(with event: NSEvent) { clearInterest() }
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -114,6 +145,7 @@ final class PhotoInputView: NSView {
     }
 
     override func magnify(with event: NSEvent) {
+        clearInterest()
         let point = location(event)
         if event.phase == .began { lastPinch = nil }
         if event.phase != .cancelled {
@@ -123,6 +155,7 @@ final class PhotoInputView: NSView {
     }
 
     override func smartMagnify(with event: NSEvent) {
+        clearInterest()
         toggleZoom(at: location(event))
     }
 
@@ -133,6 +166,7 @@ final class PhotoInputView: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) {
+        clearInterest()
         guard let display else { return }
         if event.hasPreciseScrollingDeltas && !event.modifierFlags.contains(.control) {
             display.pan(from: display.viewport,
@@ -146,21 +180,36 @@ final class PhotoInputView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let p = location(event)
+        clearInterest()
+        if event.clickCount == 1 { clickOrigin = event.locationInWindow }
         lastDrag = p
         if event.clickCount == 2 { toggleZoom(at: p) }
     }
     override func mouseDragged(with event: NSEvent) {
+        if let start = clickOrigin, hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) > 4 {
+            clickOrigin = nil
+        }
         let p = location(event)
         if let previous = lastDrag { display?.transform(by: 1, from: previous, to: p) }
         lastDrag = p
     }
-    override func mouseUp(with event: NSEvent) { lastDrag = nil }
+    override func mouseUp(with event: NSEvent) {
+        defer {
+            lastDrag = nil
+            clickOrigin = nil
+        }
+        guard let start = clickOrigin, event.clickCount == 1,
+              hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) <= 4 else { return }
+        display?.animalPointer.send(AnimalPointer(kind: .tap, point: location(event)))
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        clearInterest()
         lastDrag = nil
         lastPinch = nil
         if let panel = window as? RestPanel {
+            panel.acceptsMouseMovedEvents = true
             panel.initialFirstResponder = self
             panel.makeFirstResponder(self)
         }

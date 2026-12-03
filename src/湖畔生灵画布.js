@@ -18,6 +18,7 @@ const LakeWildlifeCanvas=(()=>{
   function skyBird(c,t,i){
     const p=LakeWildlife.heronFlight(t,i),depth=-p.z;if(depth<5)return;
     const size=826/depth,x=600+p.x*size,y=372-(p.y-1.68)*size;
+    LakeEncounters.canvas(i?'heron1':'heron0',c,x,y,size*.95);
     if(!visible(c,x,y,size*1.2))return;
     const yaw=p.yaw+Math.atan2(p.x,depth),forward=Math.cos(yaw),lateral=Math.sin(yaw),elev=(p.y-1.68)/depth;
     function wing(side){
@@ -53,6 +54,7 @@ const LakeWildlifeCanvas=(()=>{
   const reedTip=(reed,t)=>[reed.x+reed.lean+4*Math.sin(t*.79+reed.phase),685-reed.h];
   function dragon(c,t,reed) {
     const [rx,ry]=reedTip(reed,t),p=LakeWildlife.dragonPose(t),x=rx-13,y=ry-24+.72*(1-p.air);
+    LakeEncounters.canvas('dragon',c,x+158*p.x,y-154*p.y,11);
     if(!visible(c,x+158*p.x,y-154*p.y,26)&&!visible(c,rx,ry,30))return;
     c.save();stroke(c,[[rx,ry-11],[rx-3,ry-16],[rx-9,ry-23],[x,y]],'#a89d7b',.54);
     for(let j=1;j<=7;j++){const u=j/8,px=rx+(x-rx)*u,py=ry-11+(y-ry+11)*Math.sin(u*1.57),s=j%2?1:-1;
@@ -78,6 +80,8 @@ const LakeWildlifeCanvas=(()=>{
     profile(c,'hawkerAbdomen',[[-.056,.001,.0011],[-.047,.001,.0022],[-.034,0,.0020],[-.019,0,.0022],[-.010,0,.0028],[-.004,0,.0027]]);
     profile(c,'hawkerSide',[[-.007,.002,.0022],[-.004,.003,.005],[.002,.003,.0067],[.009,.004,.0057],[.013,.004,.0031]]);
     for(let n=0;n<3;n++)stroke(c,[[.006-n*.003,.001],[.009-n*.003,-.005],[.007-n*.002,-.009+.005*p.air],[.009-n*.002,-.010+.005*p.air]],'#625c48',.00055);
+    const attention=LakeEncounters.forAnimal('dragon');
+    c.rotate(.17*attention.attention);
     profile(c,'hawkerEye',[[.008,.006,.001],[.011,.007,.0039],[.015,.007,.0045],[.019,.006,.0021]]);
     c.restore();
   }

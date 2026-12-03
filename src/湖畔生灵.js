@@ -108,13 +108,14 @@ const LakeWildlife = (() => {
     const climb=.42*Math.cos(time*.29+offset)-.36*Math.sin(time*.64+offset);
     const block=(t+offset+.54)%(i?14.9:15.7);
     const burst=(a,b)=>ease(a,a+.38,block)*(1-ease(b-.46,b,block));
-    const power=burst(0,2.65)+.81*burst(5.8,7.41)+burst(10.05,12.95);
+    const interest=LakeEncounters.forAnimal(i?'heron1':'heron0');
+    const power=Math.max(.92*interest.response,burst(0,2.65)+.81*burst(5.8,7.41)+burst(10.05,12.95));
     const beat=t*tau*(i?2.02:2.12)+offset+.53*Math.sin(t*.68+offset);
     // A shorter power stroke and a longer, folded recovery. Wrist and primaries
     // trail the shoulder on the downstroke, then turn edge-on during recovery.
     const stroke=a=>Math.sin(a+.19*Math.sin(a+.25)),wing=stroke(beat);
-    const bank=.18*Math.sin(time*.28+offset)+.07*Math.sin(time*.73+offset);
-    return {x,y:y+.033*power*Math.sin(beat-.94),z,yaw:-Math.atan2(dz,speed),
+    const bank=.18*Math.sin(time*.28+offset)+.07*Math.sin(time*.73+offset)+.26*interest.attention*interest.side;
+    return {x,y:y+.65*interest.response+.033*power*Math.sin(beat-.94),z,yaw:-Math.atan2(dz,speed),
       pitch:.82*Math.atan2(climb,speed)+.026*power*Math.sin(beat-.77),bank,power,beat,
       lift:.070+power*(.045+.82*wing),
       tip:-.10+power*(.83*(stroke(beat-.88)-wing)-.055),
@@ -123,6 +124,7 @@ const LakeWildlife = (() => {
   function herons(w,frame) {
     for(let i=0;i<2;i++){
       const bird=joint(frame,'飞鹭'+(i+1));bird.rotation.order='YXZ';
+      LakeEncounters.spatial(i?'heron1':'heron0',w,bird,.95);
       LakeAnatomy.section(bird,'heronBody',[
         [-.36,.013,0,.008,.009],[-.30,.018,0,.042,.053],[-.21,.019,0,.078,.083],
         [-.115,.026,0,.100,.113],[.000,.031,0,.115,.118],[.090,.032,0,.111,.097],
@@ -187,11 +189,14 @@ const LakeWildlife = (() => {
       return mix(a[axis],b[axis],s)+k*(1-k)*((1-k)*m0-k*m1);
     }
     const air=ease(3.35,3.78,clock)*(1-ease(12.70,13.15,clock));
-    return {x:position(1)*(alternate ? .81 : 1)+.007*air*Math.sin(t*3.3),
-            y:position(2)*(alternate ? 1.18 : 1)+.008*air*Math.sin(t*3.68+.8),
+    const reaction=LakeEncounters.forAnimal('dragon');
+    const lift=reaction.response,flight=air+(1-air)*lift;
+    return {x:.14*reaction.originSide*lift+position(1)*(alternate ? .81 : 1)+.007*air*Math.sin(t*3.3),
+            y:.105*lift+position(2)*(alternate ? 1.18 : 1)+.008*air*Math.sin(t*3.68+.8),
             z:position(3)+.008*air*Math.sin(t*2.31),
-            yaw:mix(a[4],b[4],s),pitch:mix(.86,.035+.11*Math.sin(t*1.65),air),roll:mix(.16,.32+.20*Math.sin(t*2.10),air),
-            air};
+            yaw:mix(a[4],b[4],s)+.35*lift*reaction.originSide,
+            pitch:mix(.86,.035+.11*Math.sin(t*1.65),flight),roll:mix(.16,.32+.20*Math.sin(t*2.10),flight),
+            air:flight};
   }
   function dragonfly(w,clump,perch) {
     const insect=joint(clump,'蜻蜓'),head=joint(insect,'复眼与头部',.0125,.0047);
@@ -227,12 +232,17 @@ const LakeWildlife = (() => {
     }limbs.mesh(legs);
     const wings=[];
     for(const side of [-1,1])for(const hind of [false,true])wings.push(LakeAnatomy.insectWing(insect,side,hind));
+    LakeEncounters.spatial('dragon',w,insect,.059);
+    w.tick.unshift(LakeEncounters.frame);
     const grip=v(.0078,-.0100,0),offset=v();
     w.tick.push(t=>{
       const p=dragonPose(t);insect.rotation.set(p.roll,p.yaw,p.pitch,'YXZ');
       offset.copy(grip).applyQuaternion(insect.quaternion);
       insect.position.set(perch.x+p.x-offset.x,perch.y+p.y-offset.y,perch.z+p.z-offset.z);
       head.rotation.set(-p.roll*.16,.065*Math.sin(t*.71)+.08*p.air*Math.sin(t*1.41),-.085*p.air);
+      const attention=LakeEncounters.forAnimal('dragon');
+      head.rotation.y+=attention.attention*(.24+.52*attention.side);
+      head.rotation.z+=.19*attention.attention;
       legs.rotation.z=p.air*.92;legs.scale.z=1-.23*p.air;
       for(const pose of wings)pose(t,p);
     });

@@ -87,6 +87,7 @@ private final class SceneryPlayer: NSView {
     private var viewport = SceneViewport()
     private weak var observedDisplay: RestDisplay?
     private var viewportSubscription: AnyCancellable?
+    private var pointerSubscription: AnyCancellable?
     private var stopped = false
 
     init(first: BreakScenery, next: BreakScenery?, endsAt: Date, onSceneChange: @escaping (BreakScenery) -> Void) {
@@ -178,6 +179,10 @@ private final class SceneryPlayer: NSView {
     func observe(_ display: RestDisplay) {
         guard observedDisplay !== display else { return }
         observedDisplay = display
+        pointerSubscription = display.animalPointer.sink { [weak self] event in
+            self?.outgoing?.sendAnimalPointer(event)
+            self?.incoming?.sendAnimalPointer(event)
+        }
         viewportSubscription = display.viewportChanges.sink { [weak self] in self?.setViewport($0) }
     }
 
@@ -192,6 +197,7 @@ private final class SceneryPlayer: NSView {
     func stop() {
         stopped = true
         viewportSubscription = nil
+        pointerSubscription = nil
         pending?.cancel()
         pending = nil
         if let outgoing { SceneryBuffer.shared.release(outgoing) }

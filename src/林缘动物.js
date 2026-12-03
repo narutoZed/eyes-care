@@ -148,7 +148,10 @@ const ForestAnimals=(()=>{
     const unfurl=pulse(age,-.057,.053,.084,.18)+pulse(age,duration*.68,duration*.90,duration-.006,duration+.12);
     const contact=1-ease5((age+.035)/.12)*(1-ease5((age-duration+.009)/.128));
     const settle=age-duration,ring=settle>0?.066*Math.exp(-9.1*settle)*Math.sin(14.8*settle)**2*Math.cos(20*settle):0;
-    return {u,height,open,load,brake,power,phase,turn,glance,legs,ring,unfurl,footTurn,contact,
+    const reaction=LakeEncounters.forAnimal(i?'tit':'jay'),flutter=reaction.response*(1-open);
+    const hop=flutter ? arc(sat((reaction.elapsed-.09)/.66))*(1-open) : 0;
+    return {u,height:height+.16*hop,open:open+.77*flutter,load,brake,power:power+.25*flutter,
+      phase:phase+4*flutter,turn,glance:glance+reaction.attention*(.26+.69*reaction.side),legs:legs+.58*hop,ring,unfurl,footTurn,contact:contact*(1-hop),
       pitch:.23*brake-.13*open*(1-brake)-.036*open*power*beat,
       bank:(back?-1:1)*.23*Math.sin(tau*travel)*Math.sin(pi*travel),
       tail:.035+.031*Math.sin(.83*t+i)+.32*brake+.041*open*power*Math.cos(phase-.72),
@@ -296,6 +299,7 @@ const ForestAnimals=(()=>{
       anchor.position.copy(site.centre);anchor.rotation.y=yaw;frame.add(anchor);
       const animal=WoodlandMammals.create(species,site.heightAt);
       anchor.add(animal.root);
+      LakeEncounters.spatial(species,w,animal.root,species==='doe'?.88:.37,species==='doe'?.63:.22);
       const shadow=contacts(anchor,animal,site,species==='doe');
       const distance=anchor.getWorldPosition(v()).distanceTo(w.camera.position);
       w.tick.push(t=>{
@@ -305,7 +309,10 @@ const ForestAnimals=(()=>{
       });
     }
     const birds=[smallBird('jay'),smallBird('tit')];
-    for(const bird of birds)frame.add(bird.root);
+    for(const [i,bird] of birds.entries()){
+      frame.add(bird.root);
+      LakeEncounters.spatial(i?'tit':'jay',w,bird.root,i?.10:.21,i?.05:.08);
+    }
     w.tick.push(t=>{
       const poses=[perchPose(t,0),perchPose(t,1)];
       const [left,right,inner]=branches;
@@ -398,6 +405,7 @@ const ForestAnimals=(()=>{
       const rig=rigs.birds[i],p=perchPose(t,i),a=twigs[i],b=twigs[i+1];
       const sag=p.contact*(1+.18*p.load)*(i?.13:.27)-12*p.ring;
       const x=lerp(a[0],b[0],p.u),y=lerp(a[1],b[1],p.u)-12*(p.height+p.footTurn)+sag;
+      LakeEncounters.canvas(i?'tit':'jay',c,x,y-1,3);
       rig.root.rotation.y=p.turn;rig.animate(t,p);drawRig(c,rig,x,y,12,visible);
     }
   }

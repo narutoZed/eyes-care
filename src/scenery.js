@@ -111,6 +111,7 @@ function sceneFrames(draw, reducedTime, smoothMotion = false) {
   function visibilityChanged() {
     if (document.hidden || !playing()) cancel(); else refresh();
   }
+  document.addEventListener('lakepointerchange', invalidate);
   document.addEventListener('wangyuanplayback', playbackChanged);
   document.addEventListener('visibilitychange', visibilityChanged);
   motion.addEventListener('change', refresh);
@@ -118,6 +119,7 @@ function sceneFrames(draw, reducedTime, smoothMotion = false) {
     disposed = true;
     unbindViewport?.();
     cancel();
+    document.removeEventListener('lakepointerchange', invalidate);
     document.removeEventListener('wangyuanplayback', playbackChanged);
     document.removeEventListener('visibilitychange', visibilityChanged);
     motion.removeEventListener('change', refresh);

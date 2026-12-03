@@ -38,6 +38,8 @@ enum SceneryOpeningFrames {
     private var presentationID = 0
     private var viewport = SceneViewport()
     private var sendingViewport = false
+    private var queuedHover: AnimalPointer?
+    private var sendingHover = false
     private var onFirstFrame: (() -> Void)?
     private var openingTime: (() -> Double?)?
 
@@ -60,6 +62,8 @@ enum SceneryOpeningFrames {
     private func loadScene() {
         navigationID += 1
         sendingViewport = false
+        queuedHover = nil
+        sendingHover = false
         isPrepared = false
         guard let resources = Bundle.main.resourceURL,
               let url = Bundle.main.url(forResource: scene.rawValue, withExtension: "html") else { failed = true; return }
@@ -102,6 +106,28 @@ enum SceneryOpeningFrames {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         navigationID += 1
         loadFailed()
+    }
+
+    func sendAnimalPointer(_ event: AnimalPointer) {
+        guard scene == .lake, isPrepared, playing, !discarded,
+              event.point.x.isFinite, event.point.y.isFinite else { return }
+        let js = "window.wangyuanAnimalPointer?.('\(event.kind.rawValue)',\(event.point.x),\(event.point.y),\(NSEvent.doubleClickInterval * 1000))"
+        if event.kind != .hover {
+            queuedHover = nil
+            evaluateJavaScript(js, completionHandler: nil)
+            return
+        }
+        if sendingHover { queuedHover = event; return }
+        sendingHover = true
+        let nav = navigationID
+        evaluateJavaScript(js) { [weak self] _, _ in
+            guard let self, nav == self.navigationID else { return }
+            self.sendingHover = false
+            if let next = self.queuedHover {
+                self.queuedHover = nil
+                self.sendAnimalPointer(next)
+            }
+        }
     }
 
     func setViewport(_ next: SceneViewport) {
@@ -157,6 +183,7 @@ enum SceneryOpeningFrames {
     }
 
     func park() {
+        queuedHover = nil
         presentationID += 1
         openingTime = nil
         onFirstFrame = nil
@@ -171,6 +198,7 @@ enum SceneryOpeningFrames {
     }
 
     func discard() {
+        queuedHover = nil
         discarded = true
         openingTime = nil
         onFirstFrame = nil
