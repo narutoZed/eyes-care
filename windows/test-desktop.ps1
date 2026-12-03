@@ -49,6 +49,11 @@ public sealed class TestShell : IDisposable {
     [DllImport("user32")] static extern bool DestroyWindow(IntPtr h);
     [DllImport("user32")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,int flags);
     [DllImport("user32")] static extern IntPtr GetWindow(IntPtr h,uint command);
+    [DllImport("user32")] static extern IntPtr GetParent(IntPtr h);
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,System.Text.StringBuilder name,int max);
+    delegate bool EnumWindow(IntPtr h,IntPtr data);
+    [DllImport("user32")] static extern bool EnumWindows(EnumWindow callback,IntPtr data);
+    [DllImport("user32")] static extern bool EnumChildWindows(IntPtr top,EnumWindow callback,IntPtr data);
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     readonly IntPtr instance=GetModuleHandle(null);
     IntPtr shell,icons,worker;
@@ -64,7 +69,9 @@ public sealed class TestShell : IDisposable {
     public TestShell(bool modern) {
         raised=modern;shell=Create("Progman",IntPtr.Zero,modern?0x00200000:0);
         worker=Create("WorkerW",modern?shell:IntPtr.Zero,0);icons=Create("SHELLDLL_DefView",shell,0);
-        SetWindowPos(worker,new IntPtr(1),0,0,0,0,0x13);
+        // On a classic desktop the background WorkerW immediately follows the
+        // shell window in z-order. Other runner processes may have their own WorkerWs.
+        SetWindowPos(worker,modern?new IntPtr(1):shell,0,0,0,0,0x13);
     }
     public bool ContainsWallpaper(int pid) {
         // Children must be below the icon layer, not independent top-level windows.
@@ -72,6 +79,19 @@ public sealed class TestShell : IDisposable {
             uint owner;GetWindowThreadProcessId(h,out owner);if(owner==pid)return true;
         }
         return false;
+    }
+    public string Diagnose(int pid) {
+        var lines=new System.Collections.Generic.List<string>();
+        EnumWindow note=delegate(IntPtr h,IntPtr data){
+            uint owner;GetWindowThreadProcessId(h,out owner);
+            if(owner==pid){
+                var name=new System.Text.StringBuilder(128);GetClassName(h,name,128);
+                lines.Add(name+" "+h+" parent="+GetParent(h));
+            }
+            return true;
+        };
+        EnumWindows(delegate(IntPtr h,IntPtr p){note(h,p);EnumChildWindows(h,note,p);return true;},IntPtr.Zero);
+        return "raised="+raised+" shell="+shell+" worker="+worker+" icons="+icons+" helper="+String.Join(" | ",lines);
     }
     public void Dispose(){if(worker!=IntPtr.Zero)DestroyWindow(worker);if(shell!=IntPtr.Zero)DestroyWindow(shell);}
 }
@@ -89,7 +109,7 @@ function Test-Wallpaper($fixture) {
         if (!(Test-Path $report) -or (Get-Content -Raw $report).Trim() -ne 'playing') {
             throw "Desktop host failed: $(Get-Content -ErrorAction SilentlyContinue $report)"
         }
-        if ($fixture -and !$fixture.ContainsWallpaper($wall.Id)) { throw 'The movie did not attach below the icons' }
+        if ($fixture -and !$fixture.ContainsWallpaper($wall.Id)) { throw ('The movie did not attach below the icons: '+$fixture.Diagnose($wall.Id)) }
     } finally {
         if (!$wall.HasExited) { $wall.Kill(); $wall.WaitForExit(5000) | Out-Null }
     }
@@ -99,7 +119,8 @@ if ([TestShell]::FindWindow("Progman",$null) -ne [IntPtr]::Zero) {
     Write-Host 'Verified playing behind the Explorer desktop.'
 } else {
     foreach ($raised in @($false,$true)) {
-        $fixture = New-Object TestShell($raised)
+        Write-Host "Testing raised desktop = $raised"
+        $fixture = [TestShell]::new($raised)
         try { Test-Wallpaper $fixture } finally { $fixture.Dispose() }
     }
     Write-Host 'Verified 4K wallpaper playback below icons in isolated classic and raised desktop layouts.'
