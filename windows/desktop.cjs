@@ -5,9 +5,8 @@ const os=require('node:os');
 const {spawn}=require('node:child_process');
 const {setTimeout:sleep}=require('node:timers/promises');
 const build=require('./build-native.cjs');
-const version=require('./package.json').version;
 
-module.exports=function desktopControls(userData,onLost){
+module.exports=function desktopControls(userData,version,onLost){
   const directory=path.join(userData,'landscape',version);
   const exe=path.join(directory,'望远山湖.scr');
   let installation=null,wall=null,serial=0;

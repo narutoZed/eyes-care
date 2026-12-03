@@ -20,7 +20,7 @@ try { saved = JSON.parse(fs.readFileSync(settings, 'utf8')); } catch {}
 const clock = new Clock(saved || {});
 let main, rest, tray, display, timer, standby, warmName, quitting = false;
 let wallpaperEnabled=!!saved?.lakeWallpaper,desktopBusy=false;
-const desktop=desktopControls(app.getPath('userData'),()=>{
+const desktop=desktopControls(app.getPath('userData'),app.getVersion(),()=>{
   wallpaperEnabled=false;if(!quitting){persist();publish();}
 });
 

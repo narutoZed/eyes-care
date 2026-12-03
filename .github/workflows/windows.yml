@@ -32,6 +32,7 @@ jobs:
       - name: Compile the native Windows screen saver and wallpaper helper
         run: node windows/build-native.cjs windows/native/Wangyuan.scr
       - name: Build and extract the offline package
+        id: bundle
         shell: pwsh
         env:
           ARCH: ${{ matrix.arch }}
@@ -49,11 +50,12 @@ jobs:
           python -m zipfile -e $name portable
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "PACKAGE=$name" >> $env:GITHUB_ENV
-      - name: Verify the packaged landscape and a complete break on Windows
-        run: node windows/smoke.mjs "portable/Wangyuan/望远.exe"
       - name: Play the standalone screen saver in a system preview window
         shell: powershell
         run: ./windows/test-desktop.ps1
+      - name: Verify the packaged landscape and a complete break on Windows
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
+        run: node windows/smoke.mjs "portable/Wangyuan/望远.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: portable-${{ matrix.arch }}
