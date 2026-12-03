@@ -4,7 +4,7 @@
 
 ## 启动
 
-- **Windows 10 / 11**　下载对应的离线包，完整解压，双击 `Wangyuan` 文件夹里的 `望远.exe`。Intel 和 AMD 电脑选 [Windows x64](https://github.com/narutoZed/eyes-care/releases/download/v1.46.0/eyes-care-1.46.0-windows-x64.zip)，骁龙等 ARM 电脑选 [Windows ARM64](https://github.com/narutoZed/eyes-care/releases/download/v1.46.0/eyes-care-1.46.0-windows-arm64.zip)。使用源码时也可以双击 `Start-Windows.cmd`，首次启动会下载运行环境。
+- **Windows 10 / 11**　下载对应的离线包，完整解压，双击 `Wangyuan` 文件夹里的 `望远.exe`。Intel 和 AMD 电脑选 [Windows x64](https://github.com/narutoZed/eyes-care/releases/download/v1.46.1/eyes-care-1.46.1-windows-x64.zip)，骁龙等 ARM 电脑选 [Windows ARM64](https://github.com/narutoZed/eyes-care/releases/download/v1.46.1/eyes-care-1.46.1-windows-arm64.zip)。使用源码时也可以双击 `Start-Windows.cmd`，首次启动会下载运行环境。
 - **macOS 13 及以上**　安装 Xcode 命令行工具后，在项目根目录运行以下命令。
 
 ```sh

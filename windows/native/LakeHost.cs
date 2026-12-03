@@ -169,7 +169,7 @@ internal static class LakeHost {
             if(preview && surfaces.Count==1){
                 Rect r;if(GetClientRect(host,out r))SetWindowPos(surfaces[0].Window.Handle,zero,0,0,r.Right,r.Bottom,NoMove|NoZOrder|DoNotActivate);
             }
-            if(ticks++%10==0 && surfaces.Count>0)Trace("clock "+surfaces[0].Ready+" time "+surfaces[0].Film.Position.TotalSeconds);
+            if(!String.IsNullOrEmpty(trace) && ticks++%10==0 && surfaces.Count>0)Trace("clock "+surfaces[0].Ready+" time "+surfaces[0].Film.Position.TotalSeconds);
             if(!announced&&surfaces.TrueForAll(s=>s.Ready&&s.Film.Position.TotalMilliseconds>0)){
                 announced=true;Notify("playing");
             }
@@ -194,6 +194,13 @@ internal static class LakeHost {
             Trace("starting "+command);layout=MonitorLayout();Rebuild();Trace("native view ready");inputAtStart=LastInput();
             var dispatcher=Dispatcher.CurrentDispatcher;
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged+=delegate { dispatcher.BeginInvoke(new Action(()=>displayChanged=true)); };
+            if(wallpaper){
+                Microsoft.Win32.SystemEvents.SessionSwitch+=delegate(object sender,Microsoft.Win32.SessionSwitchEventArgs e) {
+                    bool locked=e.Reason==Microsoft.Win32.SessionSwitchReason.SessionLock;
+                    if(locked || e.Reason==Microsoft.Win32.SessionSwitchReason.SessionUnlock)
+                        dispatcher.BeginInvoke(new Action(()=>{foreach(var surface in surfaces){if(locked)surface.Film.Pause();else surface.Film.Play();}}));
+                };
+            }
             timer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(preview||!wallpaper?160:450) };
             timer.Tick+=Tick;timer.Start();
             // WPF handles video on a media clock even when a covering window prevents repaint.
