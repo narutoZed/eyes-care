@@ -4,6 +4,6 @@
 
 Windows 主窗口与 Mac 版采用相同的双栏布局。左侧圆形倒计时显示当前专注时段，右侧按上午、下午列出十个提醒时刻，并高亮当天的下一次提醒。在窄窗口中，时刻表会移到表盘下方。
 
-主窗口底栏增加「设为壁纸」和「设为屏保」两个独立按钮，位于「风景」和「静音提醒」之间。壁纸启用后，同一按钮可关闭壁纸。窗口顶部使用 Windows 原生的最小化、最大化和关闭按钮。
+主窗口底栏增加「设为壁纸」和「设为屏保」两个无边框文字按钮，位于「风景」和「静音提醒」之间。壁纸启用后，同一按钮可关闭壁纸。窗口顶部使用 Windows 原生的最小化、最大化和关闭按钮。
 
-![Windows 主窗口](https://github.com/narutoZed/eyes-care/releases/download/v1.46.3/windows-main.png)
+![Windows 主窗口](https://github.com/narutoZed/eyes-care/releases/download/v1.46.4/windows-main.png)

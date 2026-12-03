@@ -222,16 +222,20 @@ struct MainView: View {
                 .fixedSize()
                 .help("选择每次休息展示的风景")
                 Rectangle().fill(Ink.line).frame(width: 1, height: 12).padding(.horizontal, 4)
-                HStack(spacing: 6) {
-                    Button(desktop.enabled ? "关闭壁纸" : "设为壁纸") {
+                HStack(spacing: 12) {
+                    Button {
                         desktop.setEnabled(!desktop.enabled)
+                    } label: {
+                        Text(desktop.enabled ? "关闭壁纸" : "设为壁纸")
+                            .frame(minHeight: 24).contentShape(Rectangle())
                     }
                     .help(desktop.enabled ? "关闭晨雾山湖动态壁纸" : "将晨雾山湖设为动态壁纸")
-                    Button("设为屏保", action: desktop.installSaver)
-                        .help("安装晨雾山湖，并在系统设置中选择屏幕保护程序")
+                    Button(action: desktop.installSaver) {
+                        Text("设为屏保").frame(minHeight: 24).contentShape(Rectangle())
+                    }
+                    .help("安装晨雾山湖，并在系统设置中选择屏幕保护程序")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.plain)
                 .fixedSize()
                 Rectangle().fill(Ink.line).frame(width: 1, height: 12).padding(.horizontal, 4)
                 Label("静音提醒", systemImage: "speaker.slash")
