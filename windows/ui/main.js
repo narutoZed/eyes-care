@@ -4,6 +4,10 @@ const act = (action, value) => window.focusApp.act(action, value);
 for (const id of ['schedule','manual']) el(id).onclick = () => act('mode', id);
 for (const id of ['rest','reset','toggle']) el(id).onclick = () => act(id);
 el('scene').onchange = event => act('scene', event.target.value);
+for(const id of ['wallpaper','screensaver'])el(id).onclick=async()=>{
+  el('desktop-status').textContent='';
+  try{await act(id);}catch(error){el('desktop-status').textContent=error.message.replace(/^.*Error: /,'');}
+};
 const shanghai = new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai', weekday:'short', hour:'2-digit', minute:'2-digit', hour12:false});
 function render(s) {
   const manual = s.mode === 'manual', paused = !manual && s.muted;
@@ -17,6 +21,8 @@ function render(s) {
   el('reset').hidden = !manual;
   for (const id of ['manual','schedule','toggle','scene','reset']) el(id).disabled = !!s.end;
   el('scene').value = s.scene;
+  el('wallpaper').textContent=s.wallpaperEnabled?'关闭山湖动态壁纸':'启用山湖动态壁纸';
+  el('wallpaper').disabled=el('screensaver').disabled=!!s.desktopBusy;
 }
 window.focusApp.onState(render);
 window.focusApp.state().then(render);

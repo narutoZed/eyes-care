@@ -48,18 +48,24 @@ def build(arch, runtime_zip, destination):
                     shutil.copyfileobj(src, dst, 1 << 20)
             app = "Wangyuan/resources/app/"
             out.writestr(app + "package.json", json.dumps(manifest, ensure_ascii=False))
-            for name in ("main.cjs", "clock.cjs", "preload.cjs", "icon.png"):
+            for name in ("main.cjs", "clock.cjs", "preload.cjs", "desktop.cjs", "build-native.cjs", "icon.png"):
                 out.write(windows / name, app + "windows/" + name)
+            for path in sorted((windows / "native").iterdir()):
+                if path.suffix in {".scr", ".cs", ".manifest"}:
+                    out.write(path, app + "windows/native/" + path.name)
             for path in sorted((windows / "ui").iterdir()):
                 if path.is_file():
                     out.write(path, app + "windows/ui/" + path.name)
             for path in sorted((project / "src").rglob("*")):
+                if path.name == "植被采样-苹果.js":
+                    continue
                 if path.is_file() and path.suffix.lower() in {
                     ".html",
                     ".js",
                     ".jpg",
                     ".png",
                     ".webp",
+                    ".mp4",
                     ".css",
                     ".txt",
                 }:

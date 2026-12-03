@@ -19,13 +19,42 @@ const World = (() => {
       node.onload=resolve;node.onerror=()=>reject(Error('Could not load '+key));document.head.append(node);
     });
   }
+  const pendingImages=new Map(),decodedImages=new Map(),textureSources=new WeakMap();
   function img(uri) {
-    return new Promise((res,rej)=>{const image=new Image();image.onload=()=>res(image);image.onerror=rej;image.src=uri;});
+    const image=decodedImages.get(uri)?.deref();
+    if(image)return Promise.resolve(image);
+    if(!pendingImages.has(uri)){
+      const request=new Promise((resolve,reject)=>{
+        const bitmap=new Image();bitmap.onload=()=>resolve(bitmap);bitmap.onerror=reject;bitmap.src=uri;
+      }).then(bitmap=>{decodedImages.set(uri,new WeakRef(bitmap));return bitmap;}).finally(()=>pendingImages.delete(uri));
+      pendingImages.set(uri,request);
+    }
+    return pendingImages.get(uri);
   }
   async function texture(uri,srgb=true,repeat=false) {
-    const t=new T.Texture(await img(uri));t.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;
+    const bitmap=await img(uri),t=new T.Texture();
+    // Materials keep their independent UV and sampler settings. Identical
+    // settings can share a single driver upload of the original decoded image.
+    if(!textureSources.has(bitmap))textureSources.set(bitmap,new T.Source(bitmap));
+    t.source=textureSources.get(bitmap);t.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;
     if(repeat)t.wrapS=t.wrapT=T.RepeatWrapping;
     t.anisotropy=4;t.needsUpdate=true;return t;
+  }
+  let plantTables;
+  async function lookup(key){
+    if(typeof DecompressionStream!=='function')return null;
+    // The original high-quality canvas resampler differs between WebKit and Chromium.
+    // Use the table measured in the same engine, retaining the inline sampling path for others.
+    const engine=/Chrom(?:e|ium)\//.test(navigator.userAgent)?'铬':/AppleWebKit\//.test(navigator.userAgent)?'苹果':null;
+    if(!engine)return null;
+    try{
+      plantTables??=script('植被采样-'+engine).then(()=>WangyuanAssets.plantLookup);
+      const packed=(await plantTables)[key],a=WangyuanAssets[key];
+      const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(a.field||a.atlas));
+      if(Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')!==packed[3])return null;
+      const bytes=await fetch('data:application/octet-stream;base64,'+packed[2]).then(r=>r.blob());
+      return new Uint8Array(await new Response(bytes.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    }catch{return null;}
   }
   async function gltf(key) {
     const uri=WangyuanAssets[key],base64=uri.slice(uri.indexOf(',')+1);
@@ -232,5 +261,5 @@ const World = (() => {
       canvas.replaceWith(canvas.cloneNode(false));await fallback();document.documentElement.dataset.renderer='canvas';
     }
   }
-  return {T,v,builders,run,sky,img,texture,gltf,model,pbr,mesh,instances,specimen,windMaterial,points,softParticle,shadows,sea,causticMaterial};
+  return {T,v,builders,run,sky,img,texture,lookup,gltf,model,pbr,mesh,instances,specimen,windMaterial,points,softParticle,shadows,sea,causticMaterial};
 })();

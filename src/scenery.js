@@ -37,10 +37,14 @@ function fillPath(ctx, path, ink) {
 
 // Both renderers can prepare one real frame while their native page is parked.
 // Playback starts its own clock when the page is shown, even after a long focus session.
-window.wangyuanSetScenePlaying = function (playing) {
-  if ((window.wangyuanScenePlaying !== false) === playing) return;
+if(location.protocol==='eye-care:' && window.parent!==window && window.frameElement?.dataset.parked==='true'){
+  window.wangyuanScenePlaying=false;
+}
+window.wangyuanSetScenePlaying = function (playing, sceneTime) {
+  const seek=Number.isFinite(sceneTime)&&sceneTime>=0;
+  if ((window.wangyuanScenePlaying !== false) === playing && !seek) return;
   window.wangyuanScenePlaying = playing;
-  document.dispatchEvent(new Event('wangyuanplayback'));
+  document.dispatchEvent(new CustomEvent('wangyuanplayback',{detail:seek?sceneTime:0}));
 };
 
 function sceneFrames(draw, reducedTime, smoothMotion = false) {
@@ -100,8 +104,8 @@ function sceneFrames(draw, reducedTime, smoothMotion = false) {
     if (canAnimate()) schedule();
   }
   const unbindViewport = window.wangyuanViewport?.useSceneFrame(invalidate);
-  function playbackChanged() {
-    start = performance.now();
+  function playbackChanged(event) {
+    start = performance.now()-1000*event.detail;
     if (playing()) refresh(); else cancel();
   }
   function visibilityChanged() {

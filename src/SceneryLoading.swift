@@ -39,6 +39,7 @@ enum SceneryOpeningFrames {
     private var viewport = SceneViewport()
     private var sendingViewport = false
     private var onFirstFrame: (() -> Void)?
+    private var openingTime: (() -> Double?)?
 
     init(scene: BreakScenery, size: CGSize) {
         self.scene = scene
@@ -120,9 +121,10 @@ enum SceneryOpeningFrames {
         }
     }
 
-    func play(at view: SceneViewport, onFirstFrame: @escaping () -> Void) {
+    func play(at view: SceneViewport, openingTime: (() -> Double?)? = nil, onFirstFrame: @escaping () -> Void) {
         presentationID += 1
         viewport = view
+        self.openingTime = openingTime
         self.onFirstFrame = onFirstFrame
         playing = true
         retried = false
@@ -138,16 +140,17 @@ enum SceneryOpeningFrames {
               if (!gl || gl.isContextLost()) throw new Error('Scene graphics context expired');
             }
             window.wangyuanViewport.set(zoom, x, y);
-            window.wangyuanSetScenePlaying(true);
+            window.wangyuanSetScenePlaying(true, sourceTime);
             await new Promise(done => {
               const timeout = setTimeout(done, 140);
               requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timeout); done(); }));
             });
             return true;
-            """, arguments: ["zoom": viewport.zoom, "x": viewport.x, "y": viewport.y], in: nil, in: .page) { [weak self] result in
+            """, arguments: ["zoom": viewport.zoom, "x": viewport.x, "y": viewport.y, "sourceTime": openingTime?() ?? 0], in: nil, in: .page) { [weak self] result in
             guard let self, !self.discarded, self.playing, self.presentationID == id, self.navigationID == nav else { return }
             guard case .success = result else { self.loadFailed(); return }
             let notify = self.onFirstFrame
+            self.openingTime = nil
             self.onFirstFrame = nil
             notify?()
         }
@@ -155,6 +158,7 @@ enum SceneryOpeningFrames {
 
     func park() {
         presentationID += 1
+        openingTime = nil
         onFirstFrame = nil
         playing = false
         viewport = SceneViewport()
@@ -168,6 +172,7 @@ enum SceneryOpeningFrames {
 
     func discard() {
         discarded = true
+        openingTime = nil
         onFirstFrame = nil
         if playing && isPrepared {
             evaluateJavaScript("window.wangyuanSetScenePlaying(false)", completionHandler: nil)

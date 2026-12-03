@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateTray()
         if !ProcessInfo.processInfo.arguments.contains("--background") { openMain() }
         prepareUpcomingScenery()
+        LakeDesktop.shared.restore()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

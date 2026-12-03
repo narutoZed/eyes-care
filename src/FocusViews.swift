@@ -170,6 +170,7 @@ struct Timetable: View {
 }
 
 struct MainView: View {
+    @ObservedObject private var desktop = LakeDesktop.shared
     @ObservedObject var store: FocusStore
     var body: some View {
         VStack(spacing: 0) {
@@ -214,6 +215,12 @@ struct MainView: View {
                         }
                     }
                     .pickerStyle(.inline)
+                    Divider()
+                    Button(desktop.enabled ? "关闭山湖动态壁纸" : "设为动态壁纸 · 晨雾山湖") {
+                        desktop.setEnabled(!desktop.enabled)
+                    }
+                    Button("安装系统屏保 · 晨雾山湖…", action: desktop.installSaver)
+
                 } label: {
                     Label("风景 · " + (store.preferredScenery?.title ?? "依次轮换"), systemImage: "photo.on.rectangle")
                 }

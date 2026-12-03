@@ -85,8 +85,15 @@ try {
   await main("document.querySelector('#toggle').click()");
   await until(()=>main("document.querySelector('#toggle').textContent === '暂停专注'"),'manual start');
   await main("document.querySelector('#rest').click()");
-  const rest=await connect(await until(()=>find('rest'),'rest window'));
+  const restTarget=await until(()=>find('rest'),'rest window');
+  const rest=await connect(restTarget);
   await until(()=>rest("document.querySelector('#opening')?.naturalWidth > 0"),'opening frame');
+  const media=await rest(`(async()=>{
+    const r=await fetch('/scene/'+encodeURIComponent('桌面')+'/lake.mp4',{headers:{Range:'bytes=0-63'}});
+    const data=new Uint8Array(await r.arrayBuffer());
+    return [r.status,data.length,String.fromCharCode(...data.slice(4,8))];
+  })()`);
+  assert.deepEqual(media,[206,64,'ftyp']);
   const renderer=await until(()=>rest("document.querySelector('iframe.visible')?.contentDocument?.documentElement.dataset.renderer"),'first live scene');
   console.log('First scene rendered with',renderer);
   const lake=await rest.scene('雾湖');
@@ -131,7 +138,7 @@ try {
   console.log('10x pan and reset passed');
   const next=await until(()=>rest("Array.from(document.querySelectorAll('iframe.visible')).find(f=>f.title==='竹雨')?.contentDocument?.documentElement.dataset.renderer"),'scene dissolve');
   console.log('Second scene rendered with',next);
-  await until(async()=> !(await find('rest')),'automatic end of minute',55000);
+  await until(async()=> !(await targets()).some(t=>t.id===restTarget.id),'automatic end of minute',55000);
   assert.ok(await main("window.focusApp.state().then(s=>s.mode==='manual' && s.deadline>Date.now())"));
   console.log('Passed focus start, opening frame, live scenes, 10x zoom, transition, timed close and resume.');
 } finally {

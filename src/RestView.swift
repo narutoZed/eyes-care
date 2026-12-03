@@ -23,7 +23,30 @@ private struct WebScenery: NSViewRepresentable {
 
 private final class OpeningSceneryView: NSView {
     let image: CGImage?
-    var viewport = SceneViewport() { didSet { needsDisplay = true } }
+    var viewport = SceneViewport() { didSet { needsDisplay = true; needsLayout = true } }
+    private var film: WYLakePlayer?
+    var sourceTime: Double? {
+        guard let film, film.sceneTime >= 0 else { return nil }
+        return film.sceneTime
+    }
+
+    func animateLake() {
+        guard film == nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              let directory = LakeDesktop.movieDirectory else { return }
+        let player = WYLakePlayer(frame: bounds, directory: directory)
+        film = player
+        addSubview(player)
+        needsLayout = true
+        player.play()
+    }
+
+    override func layout() {
+        super.layout()
+        let z = viewport.zoom
+        let dx = bounds.width * (0.5 - viewport.x*z)
+        let dy = bounds.height * (0.5 - (1-viewport.y)*z)
+        film?.frame = CGRect(x: dx, y: dy, width: bounds.width*z, height: bounds.height*z)
+    }
 
     init(scene: BreakScenery) {
         image = SceneryOpeningFrames.image(for: scene)
@@ -98,7 +121,8 @@ private final class SceneryPlayer: NSView {
         outgoing = page
         page.frame = bounds
         addSubview(page, positioned: .below, relativeTo: opening)
-        page.play(at: viewport) { [weak self, weak page] in
+        if first == .lake && !page.isPrepared { opening?.animateLake() }
+        page.play(at: viewport, openingTime: { [weak self] in self?.opening?.sourceTime }) { [weak self, weak page] in
             guard let self, let page, self.outgoing === page, let preview = self.opening else { return }
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.16

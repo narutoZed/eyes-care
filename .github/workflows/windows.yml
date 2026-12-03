@@ -29,6 +29,8 @@ jobs:
       - name: Prepare the runtime with the source launcher
         shell: cmd
         run: call Start-Windows.cmd --prepare-only
+      - name: Compile the native Windows screen saver and wallpaper helper
+        run: node windows/build-native.cjs windows/native/Wangyuan.scr
       - name: Build and extract the offline package
         shell: pwsh
         env:
@@ -49,6 +51,9 @@ jobs:
           "PACKAGE=$name" >> $env:GITHUB_ENV
       - name: Verify the packaged landscape and a complete break on Windows
         run: node windows/smoke.mjs "portable/Wangyuan/望远.exe"
+      - name: Play the standalone screen saver in a system preview window
+        shell: powershell
+        run: ./windows/test-desktop.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: portable-${{ matrix.arch }}

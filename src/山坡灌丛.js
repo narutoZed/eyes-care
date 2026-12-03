@@ -73,18 +73,23 @@ const HillShrubs=(()=>{
         }`});
   }
   async function coverSurvey(){
-    const a=WangyuanAssets.slopeCover,texture=await World.texture(a.atlas,false);
+    const a=WangyuanAssets.slopeCover;
+    const [texture,lookup]=await Promise.all([World.texture(a.atlas,false),World.lookup('slopeCover')]);
     texture.flipY=false;texture.anisotropy=4;
-    const w=920,h=Math.round(w*a.rows/texture.image.width),canvas=Nature.layer(w,h);
-    const ctx=canvas.getContext('2d',{willReadFrequently:true});
-    ctx.drawImage(texture.image,0,0,texture.image.width,a.rows,0,0,w,h);
-    const data=ctx.getImageData(0,0,w,h).data;canvas.width=canvas.height=1;
+    const w=920,h=Math.round(w*a.rows/texture.image.width);
+    let data=lookup;
+    if(data?.length!==w*h){
+      const canvas=Nature.layer(w,h),ctx=canvas.getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(texture.image,0,0,texture.image.width,a.rows,0,0,w,h);
+      const rgba=ctx.getImageData(0,0,w,h).data;
+      data=Uint8Array.from({length:w*h},(_,i)=>rgba[4*i+1]);canvas.width=canvas.height=1;
+    }
     const [x0,d0,span,depth]=a.bounds;
     function brush(x,d,prior){
       const u=(x-x0)/span,v=(d-d0)/depth;
       const edge=Math.min(u,v,1-u,1-v);if(edge<=0)return prior;
-      const k=4*(Math.floor(u*w)+Math.floor(v*h)*w);
-      const measured=data[k+1]/255,weight=Math.min(1,edge*30);
+      const k=Math.floor(u*w)+Math.floor(v*h)*w;
+      const measured=data[k]/255,weight=Math.min(1,edge*30);
       return prior+weight*(measured-prior);
     }
     return {brush,uniforms:{grassSurvey:{value:texture},grassTile:{value:new T.Vector4(...a.tile)},

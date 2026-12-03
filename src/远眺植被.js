@@ -4,14 +4,17 @@ const StandView=(()=>{
   const {T}=World;
   let loaded;
   async function field(){
-    if(!loaded)loaded=World.img(WangyuanAssets.stands.field).then(image=>{
+    if(!loaded)loaded=Promise.all([World.img(WangyuanAssets.stands.field),World.lookup('stands')]).then(([image,lookup])=>{
       const rawRows=WangyuanAssets.stands.rows;
       const width=Math.ceil(image.width/2),height=Math.ceil(rawRows/2);
-      const canvas=Nature.layer(width,2*height),ctx=canvas.getContext('2d',{willReadFrequently:true});
-      ctx.imageSmoothingQuality='high';
-      ctx.drawImage(image,0,0,image.width,rawRows*2,0,0,width,height*2);
+      let data=lookup;
+      if(data?.length!==width*height*8){
+        const canvas=Nature.layer(width,2*height),ctx=canvas.getContext('2d',{willReadFrequently:true});
+        ctx.imageSmoothingQuality='high';
+        ctx.drawImage(image,0,0,image.width,rawRows*2,0,0,width,height*2);
+        data=ctx.getImageData(0,0,width,height*2).data;canvas.width=canvas.height=1;
+      }
       const tex=new T.Texture(image);tex.colorSpace=T.NoColorSpace;tex.anisotropy=4;tex.needsUpdate=true;
-      const data=ctx.getImageData(0,0,width,height*2).data;
       const bounds=WangyuanAssets.stands.bounds;
       const [west,east,near,far]=bounds;
       // Land and water views look up identical points in the lake frame.
@@ -23,7 +26,6 @@ const StandView=(()=>{
         return {cover:data[k]/255,h:data[k+1]*42/255*.128,light:data[k+2]/255,
           meadow:Math.max(0,(data[k+3]/255-.51)/.49)};
       }
-      canvas.width=canvas.height=1;
       const tiles=WangyuanAssets.stands.windows.map(rect=>new T.Vector4(...rect));
       function opening(x,d){
         const i=Math.round((x-west)/(east-west)*(width-1)),j=Math.round((d-near)/(far-near)*(height-1));
