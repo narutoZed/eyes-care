@@ -1,4 +1,5 @@
 ﻿$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Use a disposable Windows runner for this desktop test.' }
 Add-Type -AssemblyName System.Windows.Forms
 $stage = Join-Path $env:RUNNER_TEMP 'Wangyuan preview with spaces'
 New-Item -ItemType Directory -Force $stage | Out-Null
@@ -30,27 +31,76 @@ try {
   $form.Dispose()
 }
 
-# Also exercise the wallpaper path on the disposable runner if an Explorer shell
-# is present. The process only owns its child surfaces; closing it restores the desktop.
+# Some hosted runners have no Explorer in the test session. In that case
+# exercise both documented shell layouts with windows owned by this test.
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
-public static class TestShell {
+public sealed class TestShell : IDisposable {
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+    struct WndClass { public uint style; public IntPtr proc; public int cbCls,cbWnd; public IntPtr instance,icon,cursor,brush; public string menu,name; }
+    delegate IntPtr Procedure(IntPtr h,uint msg,IntPtr w,IntPtr l);
+    static readonly Procedure callback=DefWindowProc;
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern IntPtr DefWindowProc(IntPtr h,uint msg,IntPtr w,IntPtr l);
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern ushort RegisterClass(ref WndClass cls);
+    [DllImport("kernel32",CharSet=CharSet.Unicode)] static extern IntPtr GetModuleHandle(string module);
+    [DllImport("user32",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr CreateWindowEx(int ex,string cls,string title,int style,int x,int y,int w,int h,IntPtr parent,IntPtr menu,IntPtr instance,IntPtr param);
     [DllImport("user32",CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string name,string title);
+    [DllImport("user32")] static extern bool DestroyWindow(IntPtr h);
+    [DllImport("user32")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,int flags);
+    [DllImport("user32")] static extern IntPtr GetWindow(IntPtr h,uint command);
+    [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+    readonly IntPtr instance=GetModuleHandle(null);
+    IntPtr shell,icons,worker;
+    readonly bool raised;
+    IntPtr Create(string name,IntPtr parent,int ex) {
+        var cls=new WndClass {instance=instance,name=name,proc=Marshal.GetFunctionPointerForDelegate(callback)};
+        RegisterClass(ref cls);
+        var h=CreateWindowEx(ex,name,"Wangyuan isolated desktop",parent==IntPtr.Zero?unchecked((int)0x90000000):0x50000000,
+            0,0,480,270,parent,IntPtr.Zero,instance,IntPtr.Zero);
+        if(h==IntPtr.Zero)throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        return h;
+    }
+    public TestShell(bool modern) {
+        raised=modern;shell=Create("Progman",IntPtr.Zero,modern?0x00200000:0);
+        worker=Create("WorkerW",modern?shell:IntPtr.Zero,0);icons=Create("SHELLDLL_DefView",shell,0);
+        SetWindowPos(worker,new IntPtr(1),0,0,0,0,0x13);
+    }
+    public bool ContainsWallpaper(int pid) {
+        // Children must be below the icon layer, not independent top-level windows.
+        for(var h=raised?GetWindow(icons,2):GetWindow(worker,5);h!=IntPtr.Zero;h=GetWindow(h,2)){
+            uint owner;GetWindowThreadProcessId(h,out owner);if(owner==pid)return true;
+        }
+        return false;
+    }
+    public void Dispose(){if(worker!=IntPtr.Zero)DestroyWindow(worker);if(shell!=IntPtr.Zero)DestroyWindow(shell);}
 }
 '@
-if ([TestShell]::FindWindow("Progman",$null) -ne [IntPtr]::Zero) {
+function Test-Wallpaper($fixture) {
     Remove-Item -ErrorAction SilentlyContinue $report
     $info.Arguments = "/wallpaper $PID `"$report`""
     $wall = [Diagnostics.Process]::Start($info)
     try {
         $end = (Get-Date).AddSeconds(25)
-        while (!(Test-Path $report) -and !$wall.HasExited -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 150 }
+        while (!(Test-Path $report) -and !$wall.HasExited -and (Get-Date) -lt $end) {
+            [Windows.Forms.Application]::DoEvents()
+            Start-Sleep -Milliseconds 100
+        }
         if (!(Test-Path $report) -or (Get-Content -Raw $report).Trim() -ne 'playing') {
             throw "Desktop host failed: $(Get-Content -ErrorAction SilentlyContinue $report)"
         }
-        Write-Host 'Verified playing behind the Explorer desktop.'
+        if ($fixture -and !$fixture.ContainsWallpaper($wall.Id)) { throw 'The movie did not attach below the icons' }
     } finally {
         if (!$wall.HasExited) { $wall.Kill(); $wall.WaitForExit(5000) | Out-Null }
     }
-} else { Write-Host 'No Explorer desktop in this runner session; system preview was tested.' }
+}
+if ([TestShell]::FindWindow("Progman",$null) -ne [IntPtr]::Zero) {
+    Test-Wallpaper $null
+    Write-Host 'Verified playing behind the Explorer desktop.'
+} else {
+    foreach ($raised in @($false,$true)) {
+        $fixture = New-Object TestShell($raised)
+        try { Test-Wallpaper $fixture } finally { $fixture.Dispose() }
+    }
+    Write-Host 'Verified 4K wallpaper playback below icons in isolated classic and raised desktop layouts.'
+}
