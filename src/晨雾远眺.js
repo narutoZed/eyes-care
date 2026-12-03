@@ -201,5 +201,5 @@ const LakePoint = (() => {
         c.drawImage(image,(id%6)*288+2,(Math.floor(id/6)*3+layer)*288+2,284,284,x-width/2,y-height,width,height);
     }
   }
-  return {build,canvasLight,canvasGrove,outline};
+  return {build,position,canvasLight,canvasGrove,outline};
 })();

@@ -27,7 +27,7 @@ const World = (() => {
     if(repeat)t.wrapS=t.wrapT=T.RepeatWrapping;
     t.anisotropy=4;t.needsUpdate=true;return t;
   }
-  async function model(key) {
+  async function gltf(key) {
     const uri=WangyuanAssets[key],base64=uri.slice(uri.indexOf(',')+1);
     let bytes;
     if(typeof Uint8Array.fromBase64==='function') bytes=Uint8Array.fromBase64(base64);
@@ -35,8 +35,10 @@ const World = (() => {
       const str=atob(base64);bytes=new Uint8Array(str.length);
       for(let i=0;i<str.length;i++)bytes[i]=str.charCodeAt(i);
     }
-    const gltf=await new GLTFLoader().parseAsync(bytes.buffer,'');
-    return gltf.scene;
+    return new GLTFLoader().parseAsync(bytes.buffer,'');
+  }
+  async function model(key) {
+    return (await gltf(key)).scene;
   }
   async function pbr(key,tiles=1) {
     const data=WangyuanAssets[key];
@@ -220,5 +222,5 @@ const World = (() => {
       canvas.replaceWith(canvas.cloneNode(false));await fallback();document.documentElement.dataset.renderer='canvas';
     }
   }
-  return {T,v,builders,run,sky,img,texture,model,pbr,mesh,instances,specimen,windMaterial,points,softParticle,shadows,sea,causticMaterial};
+  return {T,v,builders,run,sky,img,texture,gltf,model,pbr,mesh,instances,specimen,windMaterial,points,softParticle,shadows,sea,causticMaterial};
 })();
