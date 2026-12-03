@@ -98,7 +98,8 @@ function render(s) {
     item.setAttribute('aria-checked',String(item.dataset.scene === s.scene));
     item.disabled = resting;
   }
-  el('wallpaper').textContent = s.wallpaperEnabled ? '关闭山湖动态壁纸' : '设为动态壁纸 · 晨雾山湖';
+  el('wallpaper').textContent = s.wallpaperEnabled ? '关闭壁纸' : '设为壁纸';
+  el('wallpaper').title = s.wallpaperEnabled ? '关闭晨雾山湖动态壁纸' : '将晨雾山湖设为动态壁纸';
   el('wallpaper').disabled = el('screensaver').disabled = Boolean(s.desktopBusy);
 }
 
@@ -158,7 +159,6 @@ el('toggle').onclick = () => api.act(state?.end ? 'finish' : 'toggle');
 el('rest').onclick = () => api.act('rest');
 el('reset').onclick = () => api.act('reset');
 for (const action of ['wallpaper','screensaver']) el(action).onclick = async () => {
-  closeMenu();
   const status = el('desktop-status');
   status.hidden = true;
   try { await api.act(action); }

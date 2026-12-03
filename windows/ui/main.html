@@ -71,15 +71,15 @@
       <button id="scenes" class="scene-trigger" popovertarget="scene-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="scene-menu">
         <svg class="icon" aria-hidden="true"><use href="#photo"/></svg><span id="scene-label">风景 · 依次轮换</span><svg class="icon arrows" aria-hidden="true"><use href="#chevron"/></svg>
       </button>
-      <span class="timezone">北京时间</span>
+      <span class="desktop-actions" role="group" aria-label="桌面设置">
+        <button id="wallpaper" title="将晨雾山湖设为动态壁纸">设为壁纸</button>
+        <button id="screensaver" title="在系统设置中选择晨雾山湖屏保">设为屏保</button>
+      </span>
       <span class="quiet"><svg class="icon" aria-hidden="true"><use href="#mute"/></svg>静音提醒</span>
     </footer>
   </main>
   <div id="scene-menu" popover="auto" role="menu" aria-label="休息风景">
     <div role="group" aria-label="选择风景" id="choices"></div>
-    <div class="menu-line" role="separator"></div>
-    <button role="menuitem" tabindex="-1" id="wallpaper">设为动态壁纸 · 晨雾山湖</button>
-    <button role="menuitem" tabindex="-1" id="screensaver">设置系统屏保 · 晨雾山湖…</button>
   </div>
   <div id="desktop-status" role="status" hidden></div>
 </body>

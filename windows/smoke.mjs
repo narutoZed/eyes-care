@@ -95,11 +95,14 @@ try {
       innerWidth<=600||dial.right<=card.left,document.documentElement.scrollWidth<=innerWidth];
   })()`);
   assert.deepEqual(layout,[60,['09:45','10:30','11:15','12:00','14:15','15:00','15:45','16:30','17:15','18:00'],true,true]);
+  assert.ok(await main(`['wallpaper','screensaver'].every(id=>{
+    const b=document.getElementById(id);return b.closest('footer') && b.getBoundingClientRect().width>0 && b.tabIndex===0;
+  }) && !document.querySelector('footer').textContent.includes('北京时间')`));
   if(process.arch==='x64')await main.captureContent('windows-main.png');
   await main("document.querySelector('#scenes').click()");
   await until(()=>main("document.querySelector('#scene-menu').matches(':popover-open')"),'open scenery menu');
   assert.equal(await main("document.querySelectorAll('[role=menuitemradio]').length"),7);
-  assert.ok(await main("document.querySelector('#scene-menu').contains(document.querySelector('#wallpaper')) && document.querySelector('#scene-menu').contains(document.querySelector('#screensaver'))"));
+  assert.equal(await main("document.querySelectorAll('#scene-menu button').length"),7);
   await main("document.querySelector('[data-scene=lake]').click()");
   await until(()=>main("document.querySelector('#scene-label').textContent==='风景 · 晨雾山湖'"),'select lake');
   await main("document.querySelector('#scenes').click();document.querySelector('[data-scene=rotate]').click()");

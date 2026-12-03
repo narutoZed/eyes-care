@@ -4,7 +4,7 @@
 
 ## 启动
 
-- **Windows 10 / 11**　下载对应的离线包，完整解压，双击 `Wangyuan` 文件夹里的 `望远.exe`。Intel 和 AMD 电脑选 [Windows x64](https://github.com/narutoZed/eyes-care/releases/download/v1.46.2/eyes-care-1.46.2-windows-x64.zip)，骁龙等 ARM 电脑选 [Windows ARM64](https://github.com/narutoZed/eyes-care/releases/download/v1.46.2/eyes-care-1.46.2-windows-arm64.zip)。使用源码时也可以双击 `Start-Windows.cmd`，首次启动会下载运行环境。
+- **Windows 10 / 11**　下载对应的离线包，完整解压，双击 `Wangyuan` 文件夹里的 `望远.exe`。Intel 和 AMD 电脑选 [Windows x64](https://github.com/narutoZed/eyes-care/releases/download/v1.46.3/eyes-care-1.46.3-windows-x64.zip)，骁龙等 ARM 电脑选 [Windows ARM64](https://github.com/narutoZed/eyes-care/releases/download/v1.46.3/eyes-care-1.46.3-windows-arm64.zip)。使用源码时也可以双击 `Start-Windows.cmd`，首次启动会下载运行环境。
 - **macOS 13 及以上**　安装 Xcode 命令行工具后，在项目根目录运行以下命令。
 
 ```sh
@@ -14,7 +14,7 @@ open ./望远.app
 
 ## 动态壁纸与屏保
 
-在 Mac 主窗口打开右下角的「风景」，在 Windows 主窗口也打开底栏「风景」，选择「设为动态壁纸 · 晨雾山湖」或「设置系统屏保 · 晨雾山湖」。壁纸在桌面图标下播放，点「关闭山湖动态壁纸」即可恢复系统桌面。望远运行时会记住并恢复这一选择。
+在 Mac 或 Windows 主窗口底栏，点「设为壁纸」播放晨雾山湖动态壁纸，点「关闭壁纸」即可恢复系统桌面。点旁边的「设为屏保」打开系统屏保设置。望远运行时会记住并恢复这一选择。
 
 屏保使用系统的闲置与锁定设置。macOS 安装时选择「仅为此用户安装」，再在系统设置的屏幕保护程序中选「望远山湖」。Windows 在系统屏幕保护程序设置中确认并应用。两者都能在望远退出后运行。桌面与屏保使用由原场景渲染的 4K 无声循环，休息窗口支持实时缩放至 10 倍。
 
