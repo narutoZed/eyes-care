@@ -149,12 +149,22 @@ internal static class LakeHost {
         var i=new Input { Size=(uint)Marshal.SizeOf(typeof(Input)) };
         return GetLastInputInfo(ref i)?i.Time:0;
     }
+    static string layout;
+    static string MonitorLayout() {
+        return String.Join(";",Array.ConvertAll(Forms.Screen.AllScreens,s=>s.DeviceName+" "+s.Bounds));
+    }
     static int ticks;
     static void Tick(object sender,EventArgs e) {
         try {
             if(owner!=null && owner.HasExited || preview&&!IsWindow(host) || !wallpaper&&!preview&&LastInput()!=inputAtStart){ Exit(0);return; }
-            if(displayChanged || wallpaper&&(!IsWindow(host)||surfaces.Exists(s=>!IsWindow(s.Window.Handle)))){
-                displayChanged=false;Rebuild();
+            bool changed=displayChanged;displayChanged=false;
+            string current=changed?MonitorLayout():layout;
+            bool lost=wallpaper && (!IsWindow(host)||surfaces.Exists(s=>!IsWindow(s.Window.Handle)));
+            // Media/DWM can broadcast settings notifications as windows appear.
+            // Only a genuine topology change or destroyed desktop host needs a rebuild.
+            if(lost || (!preview && current!=layout)){
+                Trace("rebind lost="+lost+" valid parent="+IsWindow(host)+" changed="+changed+" layout="+current);
+                layout=current;Rebuild();
             }
             if(preview && surfaces.Count==1){
                 Rect r;if(GetClientRect(host,out r))SetWindowPos(surfaces[0].Window.Handle,zero,0,0,r.Right,r.Bottom,NoMove|NoZOrder|DoNotActivate);
@@ -181,7 +191,7 @@ internal static class LakeHost {
                 if(host==zero || !IsWindow(host))return 2;
                 if(args.Length>2)report=args[2]; // Used by the isolated preview check.
             }else if(command!="/s"&&command!="-s")return 2;
-            Trace("starting "+command);Rebuild();Trace("native view ready");inputAtStart=LastInput();
+            Trace("starting "+command);layout=MonitorLayout();Rebuild();Trace("native view ready");inputAtStart=LastInput();
             var dispatcher=Dispatcher.CurrentDispatcher;
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged+=delegate { dispatcher.BeginInvoke(new Action(()=>displayChanged=true)); };
             timer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(preview||!wallpaper?160:450) };
