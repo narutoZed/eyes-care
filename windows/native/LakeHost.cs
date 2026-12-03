@@ -81,7 +81,7 @@ internal static class LakeHost {
                 PositionX=x,PositionY=y,Width=w,Height=h,WindowClassStyle=0
             };
             Window=new HwndSource(p);
-            if(wallpaper)Window.AddHook(delegate(IntPtr h,int message,IntPtr wp,IntPtr lp,ref bool handled) {
+            if(wallpaper)Window.AddHook(delegate(IntPtr hwnd,int message,IntPtr wp,IntPtr lp,ref bool handled) {
                 if(message==0x84){handled=true;return new IntPtr(-1);} // HTTRANSPARENT
                 return IntPtr.Zero;
             });
