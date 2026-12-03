@@ -1,7 +1,7 @@
 // Exercise the real desktop program on a disposable Windows runner.
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
-import {mkdtemp, readFile} from 'node:fs/promises';
+import {mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
@@ -66,6 +66,15 @@ async function connect(target) {
     if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);
     return result.result.value;
   }
+  evaluate.captureContent=async file=>{
+    await evaluate('document.fonts.ready.then(()=>true)');
+    const clip=await evaluate(`(()=>{
+      const top=document.querySelector('main').getBoundingClientRect().top;
+      return {x:0,y:top,width:innerWidth,height:innerHeight-top,scale:1};
+    })()`);
+    const {data}=await send('Page.captureScreenshot',{format:'png',clip,captureBeyondViewport:false});
+    await writeFile(file,Buffer.from(data,'base64'));
+  };
   evaluate.scene=async name=>{
     const {frameTree}=await send('Page.getFrameTree');
     const child=frameTree.childFrames?.find(f=>decodeURIComponent(f.frame.url).endsWith('/'+name+'.html'));
@@ -80,10 +89,35 @@ try {
   const find=async name=>(await targets()).find(t=>t.url.endsWith('/ui/'+name+'.html'));
   const main=await connect(await until(()=>find('main'),'main window'));
   await until(()=>main("document.querySelector('#schedule')?.getAttribute('aria-pressed') === 'true'"),'work mode');
+  const layout=await main(`(()=>{
+    const dial=document.querySelector('.dial').getBoundingClientRect(),card=document.querySelector('.timetable').getBoundingClientRect();
+    return [document.querySelectorAll('#ticks line').length,Array.from(document.querySelectorAll('.slots li'),item=>item.textContent),
+      innerWidth<=600||dial.right<=card.left,document.documentElement.scrollWidth<=innerWidth];
+  })()`);
+  assert.deepEqual(layout,[60,['09:45','10:30','11:15','12:00','14:15','15:00','15:45','16:30','17:15','18:00'],true,true]);
+  if(process.arch==='x64')await main.captureContent('windows-main.png');
+  await main("document.querySelector('#scenes').click()");
+  await until(()=>main("document.querySelector('#scene-menu').matches(':popover-open')"),'open scenery menu');
+  assert.equal(await main("document.querySelectorAll('[role=menuitemradio]').length"),7);
+  assert.ok(await main("document.querySelector('#scene-menu').contains(document.querySelector('#wallpaper')) && document.querySelector('#scene-menu').contains(document.querySelector('#screensaver'))"));
+  await main("document.querySelector('[data-scene=lake]').click()");
+  await until(()=>main("document.querySelector('#scene-label').textContent==='风景 · 晨雾山湖'"),'select lake');
+  await main("document.querySelector('#scenes').click();document.querySelector('[data-scene=rotate]').click()");
+  await until(()=>main("document.querySelector('#scene-label').textContent==='风景 · 依次轮换'"),'restore rotation');
+  await main("document.querySelector('#toggle').click()");
+  await until(()=>main("document.querySelector('#toggle').textContent==='恢复提醒'"),'pause schedule');
+  await main("document.querySelector('#toggle').click()");
+  await until(()=>main("document.querySelector('#toggle').textContent==='暂停提醒'"),'resume schedule');
   await main("document.querySelector('#manual').click()");
   await until(()=>main("document.querySelector('#manual').getAttribute('aria-pressed') === 'true'"),'manual mode');
   await main("document.querySelector('#toggle').click()");
   await until(()=>main("document.querySelector('#toggle').textContent === '暂停专注'"),'manual start');
+  await main("document.querySelector('#toggle').click()");
+  await until(()=>main("document.querySelector('#toggle').textContent==='继续专注' && !document.querySelector('#reset').hidden"),'pause manual focus');
+  await main("document.querySelector('#reset').click()");
+  await until(()=>main("document.querySelector('#time').textContent==='45:00' && document.querySelector('#reset').hidden"),'reset manual focus');
+  await main("document.querySelector('#toggle').click()");
+  await until(()=>main("document.querySelector('#toggle').textContent==='暂停专注'"),'resume manual test');
   await main("document.querySelector('#rest').click()");
   const restTarget=await until(()=>find('rest'),'rest window');
   const rest=await connect(restTarget);
@@ -140,6 +174,11 @@ try {
   console.log('Second scene rendered with',next);
   await until(async()=> !(await targets()).some(t=>t.id===restTarget.id),'automatic end of minute',55000);
   assert.ok(await main("window.focusApp.state().then(s=>s.mode==='manual' && s.deadline>Date.now())"));
+  await main("document.querySelector('#rest').click()");
+  await until(()=>main("document.querySelector('#toggle').textContent==='结束休息'"),'main rest controls');
+  await main("document.querySelector('#toggle').click()");
+  await until(()=>main("window.focusApp.state().then(s=>!s.end && s.deadline>Date.now())"),'finish break from main');
+  console.log('Verified dial, reminder grid, scenery menu, pause, reset, and return from a break.');
   console.log('Passed focus start, opening frame, live scenes, 10x zoom, transition, timed close and resume.');
 } finally {
   for(const socket of sockets) socket.close();

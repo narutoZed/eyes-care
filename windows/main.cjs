@@ -60,7 +60,7 @@ function serve(request) {
   const dir = parts.shift();
   if (!['ui','scene'].includes(dir) || !parts.length ||
       parts.some(p => !p || p === '.' || p === '..' || /[\\:\x00]/.test(p)) ||
-      !/\.(html|css|js|png|jpg|webp)$/i.test(parts.at(-1))) return new Response(null, {status:404});
+      !/\.(html|css|js|png|jpg|webp|woff2)$/i.test(parts.at(-1))) return new Response(null, {status:404});
   const root = dir === 'ui' ? path.join(__dirname, 'ui') : path.join(__dirname, '..', 'src');
   return net.fetch(pathToFileURL(path.join(root, ...parts)).href)
     .catch(() => new Response(null, {status:404}));
@@ -82,7 +82,11 @@ function makeWindow(page, options) {
 
 function openMain() {
   if (!main) {
-    main = makeWindow('main', {title:'望远', width:456, height:590, minWidth:400, minHeight:550, backgroundColor:'#edf3eb'});
+    const area=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workAreaSize;
+    main = makeWindow('main', {title:'望远', width:Math.min(920,area.width), height:Math.min(566,area.height),
+      minWidth:Math.min(360,area.width), minHeight:Math.min(360,area.height), backgroundColor:'#f8f7f0',
+      titleBarStyle:'hidden', titleBarOverlay:{color:'#f8f7f0',symbolColor:'#19332b',height:32}});
+
     main.once('ready-to-show', () => main?.show());
     main.on('close', e => { if (!quitting) { e.preventDefault(); main.hide(); } });
     main.on('closed', () => { main = null; });
@@ -180,6 +184,7 @@ ipcMain.handle('act', async (event, action, value) => {
       return;
     }
     if (action === 'rest') return startRest();
+    if (action === 'finish' && clock.end) return finishRest();
     if (clock.end) return;
     if (action === 'mode') clock.setMode(value);
     else if (action === 'toggle') clock.toggle(Date.now());

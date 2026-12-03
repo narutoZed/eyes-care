@@ -56,6 +56,14 @@ jobs:
       - name: Verify the packaged landscape and a complete break on Windows
         if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         run: node windows/smoke.mjs "portable/Wangyuan/望远.exe"
+      - name: Save the Windows window preview
+        if: matrix.arch == 'x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-preview
+          path: windows-main.png
+          if-no-files-found: error
+          retention-days: 5
       - uses: actions/upload-artifact@v4
         with:
           name: portable-${{ matrix.arch }}
@@ -76,6 +84,10 @@ jobs:
           pattern: portable-*
           merge-multiple: true
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: window-preview
+          path: dist
       - name: Publish the tested binaries
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,4 +95,4 @@ jobs:
           version=$(node -p "require('./windows/package.json').version")
           cd dist
           sha256sum *.zip > SHA256SUMS.txt
-          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "望远 $version" --notes-file ../windows/release-notes.md *.zip SHA256SUMS.txt
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "望远 $version" --notes-file ../windows/release-notes.md *.zip SHA256SUMS.txt windows-main.png
